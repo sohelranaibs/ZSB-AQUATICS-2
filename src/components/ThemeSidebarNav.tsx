@@ -13,64 +13,120 @@ import {
   ChevronLeft,
   LogOut,
   LayoutDashboard,
-  FilePlus,
-  Package,
+  FilePlus2,
+  PackageCheck,
   ArrowRightLeft,
   CreditCard,
   Plane,
   Receipt,
   TrendingUp,
   Database,
-  Archive,
-  Wallet,
   Search,
   Settings,
   ShieldCheck,
-  Lock,
   KeyRound,
   Scale,
   ReceiptText,
+  History,
 } from 'lucide-react';
 
-function renderSheetIcon(id: ActiveTab, isActive: boolean) {
-  const cls = `w-4 h-4 shrink-0 ${isActive ? 'text-amber-400' : 'text-slate-200 group-hover:text-white'}`;
+type SidebarBadgeTone = 'sky' | 'mint' | 'lavender' | 'amber' | 'sage';
+
+interface SidebarItemConfig {
+  id: ActiveTab;
+  displayLabel: string;
+  badgeTone?: SidebarBadgeTone;
+}
+
+interface SidebarSectionConfig {
+  key: string;
+  heading?: string;
+  hasDividerBefore?: boolean;
+  items: SidebarItemConfig[];
+}
+
+const SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
+  {
+    key: 'overview',
+    heading: 'Overview & Analytics',
+    items: [
+      { id: 'dashboard', displayLabel: 'Executive Dashboard' },
+      { id: 'profit_loss', displayLabel: 'P&L & Summary' },
+      { id: 'total_balance', displayLabel: 'Total Balance' },
+      { id: 'daily_expense', displayLabel: 'Daily Expense', badgeTone: 'amber' },
+    ],
+  },
+  {
+    key: 'entry_workbooks',
+    heading: 'Entry Workbooks',
+    items: [
+      { id: 'purchase_form', displayLabel: 'Purchase Form' },
+      { id: 'packing_form', displayLabel: 'Packing List' },
+      { id: 'payment_form', displayLabel: 'Payments Form' },
+      { id: 'exporter_payment_form', displayLabel: 'Exporter Payment' },
+      { id: 'air_way_bill', displayLabel: 'Flight Return Bill' },
+      { id: 'exporter_payment_slip', displayLabel: 'Payment Slip' },
+    ],
+  },
+  {
+    key: 'database_ledgers',
+    heading: 'Database Ledgers',
+    items: [
+      { id: 'purchase_db', displayLabel: 'Purchase DB', badgeTone: 'sky' },
+      { id: 'packing_db', displayLabel: 'Packing DB', badgeTone: 'mint' },
+      { id: 'payment_db', displayLabel: 'Payment DB', badgeTone: 'lavender' },
+      { id: 'search_reports', displayLabel: 'Search & Reports' },
+    ],
+  },
+  {
+    key: 'system_admin',
+    hasDividerBefore: true,
+    items: [
+      { id: 'administration', displayLabel: 'Administration' },
+      { id: 'settings', displayLabel: 'Settings & Lists' },
+      { id: 'audit_logs', displayLabel: 'Audit Logs', badgeTone: 'sage' },
+      { id: 'forget_password', displayLabel: 'Forget Password' },
+    ],
+  },
+];
+
+function renderSheetIcon(id: ActiveTab) {
+  const cls = 'w-[18px] h-[18px] shrink-0';
   switch (id) {
     case 'dashboard':
-      return <LayoutDashboard className={cls} />;
+      return <LayoutDashboard className={cls} strokeWidth={1.85} />;
     case 'purchase_form':
-      return <FilePlus className={cls} />;
+      return <FilePlus2 className={cls} strokeWidth={1.85} />;
     case 'packing_form':
-      return <Package className={cls} />;
+      return <PackageCheck className={cls} strokeWidth={1.85} />;
     case 'exporter_payment_form':
-      return <ArrowRightLeft className={cls} />;
+      return <ArrowRightLeft className={cls} strokeWidth={1.85} />;
     case 'payment_form':
-      return <CreditCard className={cls} />;
+      return <CreditCard className={cls} strokeWidth={1.85} />;
     case 'air_way_bill':
-      return <Plane className={cls} />;
+      return <Plane className={cls} strokeWidth={1.85} />;
     case 'exporter_payment_slip':
-      return <Receipt className={cls} />;
+      return <Receipt className={cls} strokeWidth={1.85} />;
     case 'profit_loss':
-      return <TrendingUp className={cls} />;
+      return <TrendingUp className={cls} strokeWidth={1.85} />;
     case 'total_balance':
-      return <Scale className={cls} />;
+      return <Scale className={cls} strokeWidth={1.85} />;
     case 'daily_expense':
-      return <ReceiptText className={cls} />;
+      return <ReceiptText className={cls} strokeWidth={1.85} />;
     case 'purchase_db':
-      return <Database className={cls} />;
     case 'packing_db':
-      return <Archive className={cls} />;
     case 'payment_db':
-      return <Wallet className={cls} />;
+      return <Database className={cls} strokeWidth={1.85} />;
     case 'search_reports':
-      return <Search className={cls} />;
+      return <Search className={cls} strokeWidth={1.85} />;
     case 'settings':
-      return <Settings className={cls} />;
+      return <Settings className={cls} strokeWidth={1.85} />;
     case 'audit_logs':
-      return <ShieldCheck className={cls} />;
+      return <History className={cls} strokeWidth={1.85} />;
     case 'administration':
-      return <Lock className={cls} />;
+      return <ShieldCheck className={cls} strokeWidth={1.85} />;
     case 'forget_password':
-      return <KeyRound className={cls} />;
+      return <KeyRound className={cls} strokeWidth={1.85} />;
   }
 }
 
@@ -95,6 +151,56 @@ export const ThemeSidebarNav: React.FC<ThemeSidebarNavProps> = React.memo(({
     () => sheets.filter((s) => canUserAccessTab(currentUser, s.id)),
     [sheets, currentUser]
   );
+
+  const groupedSections = useMemo(() => {
+    const byId = new Map<ActiveTab, WorkbookSheetNavItem>();
+    for (const sheet of visibleSheets) {
+      byId.set(sheet.id, sheet);
+    }
+
+    type ResolvedSidebarItem = {
+      sheet: WorkbookSheetNavItem;
+      displayLabel: string;
+      badgeTone?: SidebarBadgeTone;
+    };
+
+    const assigned = new Set<ActiveTab>();
+    const sections = SIDEBAR_SECTIONS.map((sec) => {
+      const items: ResolvedSidebarItem[] = [];
+      for (const cfg of sec.items) {
+        const sheet = byId.get(cfg.id);
+        if (!sheet) continue;
+        assigned.add(cfg.id);
+        items.push({
+          sheet,
+          displayLabel: cfg.displayLabel,
+          badgeTone: cfg.badgeTone,
+        });
+      }
+      return {
+        key: sec.key,
+        heading: sec.heading,
+        hasDividerBefore: sec.hasDividerBefore,
+        items,
+      };
+    }).filter((sec) => sec.items.length > 0);
+
+    const remaining = visibleSheets.filter((s) => !assigned.has(s.id));
+    if (remaining.length > 0) {
+      sections.push({
+        key: 'other',
+        heading: 'Additional Sheets',
+        hasDividerBefore: true,
+        items: remaining.map((sheet) => ({
+          sheet,
+          displayLabel: sheet.shortLabel || sheet.label,
+          badgeTone: 'sage' as SidebarBadgeTone,
+        })),
+      });
+    }
+
+    return sections;
+  }, [visibleSheets]);
 
   React.useEffect(() => {
     if (!isMobileDrawerOpen) return undefined;
@@ -122,57 +228,104 @@ export const ThemeSidebarNav: React.FC<ThemeSidebarNavProps> = React.memo(({
     }
   };
 
+  const renderNavSections = (isMobile: boolean) => (
+    <div className="space-y-1">
+      {groupedSections.map((section, sectionIdx) => (
+        <div
+          key={section.key}
+          className={sectionIdx > 0 ? (section.hasDividerBefore ? 'pt-2.5 mt-2.5 border-t border-[#2f4761]' : 'pt-3.5') : ''}
+        >
+          {section.heading && (
+            <div className="zsb-sidebar-section-title px-3.5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.075em] text-[#8fa8c2] select-none">
+              {section.heading}
+            </div>
+          )}
+
+          <div className="space-y-0.5">
+            {section.items.map(({ sheet, displayLabel, badgeTone }) => {
+              const isActive = activeTab === sheet.id;
+              return (
+                <button
+                  key={sheet.id}
+                  type="button"
+                  data-sidebar-nav-btn="true"
+                  data-testid={isMobile ? `mobile-sidebar-nav-${sheet.id}` : `sidebar-nav-${sheet.id}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => (isMobile ? handleSelectSheet(sheet.id) : setActiveTab(sheet.id))}
+                  title={`Sheet #${sheet.num} · ${sheet.label}`}
+                  className={`w-full flex items-center justify-between gap-2.5 text-left transition-all cursor-pointer ${
+                    isMobile ? 'min-h-[44px]' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {renderSheetIcon(sheet.id)}
+                    <span className="truncate leading-tight">{displayLabel}</span>
+                  </div>
+
+                  {sheet.badge !== undefined && (
+                    <span
+                      data-sidebar-badge={badgeTone || 'sage'}
+                      className="shrink-0 tabular-nums"
+                    >
+                      {sheet.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+
   const renderDesktopSidebar = () => {
     if (isCollapsed) {
       return (
         <aside
+          data-sidebar-theme="navy-slate"
           data-testid="theme-sidebar-collapsed"
-          className="hidden md:flex flex-col items-center py-3 px-1.5 w-16 shrink-0 md:sticky md:top-0 md:h-screen self-start bg-[#273E56] print:hidden select-none z-30"
+          className="hidden md:flex flex-col items-center py-3 px-2 w-[68px] shrink-0 md:sticky md:top-0 md:h-screen self-start bg-[#1f3348] text-[#dce6f1] border-r border-[#2f4761] print:hidden select-none z-30"
         >
           <button
             type="button"
+            data-sidebar-chrome-btn="true"
             onClick={onToggleCollapse}
             data-testid="sidebar-expand-btn"
             title="Expand ZSB AQUATICS Export Ledger Bar"
-            className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center mb-2 transition cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full flex items-center justify-center mb-2 transition cursor-pointer shrink-0"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
 
-          <div className="w-full py-1.5 mb-2 border-b border-white/10 flex flex-col items-center text-center">
-            <div className="w-8 h-8 rounded-lg bg-white p-0.5 border border-[#CBD8E6] flex items-center justify-center overflow-hidden mb-1">
+          <div className="w-full py-2 mb-2 border-b border-[#2f4761] flex flex-col items-center text-center">
+            <div className="w-9 h-9 rounded-full bg-white p-0.5 border border-[#3a5572] shadow-2xs flex items-center justify-center overflow-hidden mb-1">
               <img
                 src={companyProfile.logoUrl || '/assets/aistudio/Image_20260915140835_5_211_5a70ba77.jpg'}
                 alt={companyProfile.companyName}
-                className="w-full h-full object-contain rounded-md"
+                className="w-full h-full object-contain rounded-full"
               />
             </div>
-            <span className="text-[8px] font-black text-amber-400 zsb-golden-brand tracking-wider leading-none uppercase">
+            <span className="text-[9px] font-extrabold text-[#e2ebf4] tracking-wider leading-none uppercase">
               ZSB
-            </span>
-            <span className="text-[7px] font-semibold text-sky-200 leading-tight uppercase mt-0.5">
-              Ledger
             </span>
           </div>
 
-          <div className="flex-1 w-full space-y-1.5 py-1 overflow-y-auto">
-            {visibleSheets.map((s) => {
-              const isActive = activeTab === s.id;
+          <div className="flex-1 w-full space-y-1 py-1 overflow-y-auto zsb-sidebar-scroll">
+            {groupedSections.flatMap((sec) => sec.items).map(({ sheet, displayLabel }) => {
+              const isActive = activeTab === sheet.id;
               return (
                 <button
-                  key={s.id}
+                  key={sheet.id}
                   type="button"
-                  data-testid={`sidebar-mini-${s.id}`}
+                  data-sidebar-mini-btn="true"
+                  data-testid={`sidebar-mini-${sheet.id}`}
                   aria-current={isActive ? 'page' : undefined}
-                  onClick={() => handleSelectSheet(s.id)}
-                  title={`#${s.num} · ${s.label}`}
-                  className={`w-full py-1.5 rounded-lg text-[11px] font-mono font-bold transition flex items-center justify-center cursor-pointer border ${
-                    isActive
-                      ? 'bg-[#273E56] text-white border-amber-400 shadow-xs'
-                      : 'bg-[#273E56] text-slate-200 border-white/15 hover:text-white'
-                  }`}
+                  onClick={() => handleSelectSheet(sheet.id)}
+                  title={`${displayLabel} (Sheet #${sheet.num})`}
+                  className="w-full h-9 rounded-full flex items-center justify-center transition cursor-pointer"
                 >
-                  {s.num}
+                  {renderSheetIcon(sheet.id)}
                 </button>
               );
             })}
@@ -180,9 +333,11 @@ export const ThemeSidebarNav: React.FC<ThemeSidebarNavProps> = React.memo(({
 
           <button
             type="button"
+            data-sidebar-chrome-btn="true"
+            data-sidebar-logout="true"
             onClick={logout}
             title="Logout"
-            className="mt-2 w-8 h-8 rounded-lg bg-white/10 hover:bg-[#1D6CE0] text-white flex items-center justify-center transition cursor-pointer shrink-0"
+            className="mt-2 w-9 h-9 rounded-full flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -192,106 +347,71 @@ export const ThemeSidebarNav: React.FC<ThemeSidebarNavProps> = React.memo(({
 
     return (
       <aside
+        data-sidebar-theme="navy-slate"
         aria-label="Workbook Sheet Sidebar Navigation"
         data-testid="theme-sidebar-nav"
-        className="hidden md:flex flex-col w-56 lg:w-60 xl:w-64 shrink-0 md:sticky md:top-0 md:h-screen self-start bg-[#273E56] text-slate-100 print:hidden select-none z-30"
+        className="hidden md:flex flex-col w-60 lg:w-[252px] xl:w-[264px] shrink-0 md:sticky md:top-0 md:h-screen self-start bg-[#1f3348] text-[#dce6f1] border-r border-[#2f4761] print:hidden select-none z-30"
       >
-        {/* Top Brand Lockup (Matching Reference Full-Height Deep Navy Sidebar) */}
-        <div className="px-4 py-3 flex items-center justify-between gap-2.5 border-b border-white/10 shrink-0">
-        <button
-          type="button"
-          onClick={() => setActiveTab('dashboard')}
-          className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
-        >
-          <div className="w-9 h-9 rounded-full bg-white p-0.5 border border-[#CBD8E6] shadow-sm flex items-center justify-center overflow-hidden shrink-0">
-            <img
-              src={companyProfile.logoUrl || '/assets/aistudio/Image_20260915140835_5_211_5a70ba77.jpg'}
-              alt={companyProfile.companyName}
-              className="w-full h-full object-contain rounded-full"
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[15px] font-black tracking-tight text-amber-400 zsb-golden-brand leading-tight truncate">
-              {companyProfile.companyName}
-            </div>
-            <div className="text-[11px] font-medium text-sky-200 leading-tight truncate">
-              Export Ledger
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          data-testid="sidebar-collapse-btn"
-          title="Collapse Sidebar for Wider Sheet View"
-          className="w-7 h-7 rounded-md bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Sheet Navigation List — Sleek Reduced-Height Pill Tabs */}
-      <nav
-        aria-label="Workbook Sheets Menu"
-        className="flex-1 overflow-y-auto py-2.5 px-3 space-y-2"
-      >
-        {visibleSheets.map((s) => {
-          const isActive = activeTab === s.id;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              data-testid={`sidebar-nav-${s.id}`}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => setActiveTab(s.id)}
-              className={`w-full py-1.5 px-3 rounded-xl flex items-center justify-between gap-2 text-left transition-all cursor-pointer group border ${
-                isActive
-                  ? 'bg-[#273E56] text-white border-amber-400 font-bold shadow-xs'
-                  : 'bg-[#273E56] text-slate-100 border-white/15 hover:text-white font-medium'
-              }`}
-              title={`Sheet #${s.num} · ${s.label}`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {renderSheetIcon(s.id, isActive)}
-                <span className="text-[13px] leading-tight truncate">
-                  {s.shortLabel || s.label}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {s.badge !== undefined && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums leading-none ${
-                      isActive
-                        ? 'bg-[#1D6CE0]/15 text-[#1D6CE0]'
-                        : 'bg-white/10 text-slate-200'
-                    }`}
-                  >
-                    {s.badge}
-                  </span>
-                )}
-              </div>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Bottom Logout Row */}
-      <div className="border-t border-white/10 shrink-0">
-        <div className="px-3 py-2">
+        {/* Deep Slate-Navy Brand Header */}
+        <div className="px-4 py-3.5 flex items-center justify-between gap-2.5 border-b border-[#2f4761] shrink-0">
           <button
             type="button"
+            data-sidebar-brand-btn="true"
+            onClick={() => setActiveTab('dashboard')}
+            className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
+          >
+            <div className="w-9 h-9 rounded-full bg-white p-0.5 border border-[#3a5572] shadow-2xs flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={companyProfile.logoUrl || '/assets/aistudio/Image_20260915140835_5_211_5a70ba77.jpg'}
+                alt={companyProfile.companyName}
+                className="w-full h-full object-contain rounded-full"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[14px] font-extrabold tracking-tight text-[#f8fafc] leading-tight truncate">
+                {companyProfile.companyName}
+              </div>
+              <div className="text-[11px] font-medium text-[#9fb5cc] leading-tight truncate">
+                Export Ledger
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            data-sidebar-chrome-btn="true"
+            onClick={onToggleCollapse}
+            data-testid="sidebar-collapse-btn"
+            title="Collapse Sidebar for Wider Sheet View"
+            className="w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Grouped Sheet Navigation List */}
+        <nav
+          aria-label="Workbook Sheets Menu"
+          className="flex-1 overflow-y-auto py-3 px-2.5 zsb-sidebar-scroll"
+        >
+          {renderNavSections(false)}
+        </nav>
+
+        {/* Bottom Logout Row */}
+        <div className="border-t border-[#2f4761] shrink-0 px-2.5 py-2.5">
+          <button
+            type="button"
+            data-sidebar-nav-btn="true"
+            data-sidebar-logout="true"
             data-testid="sidebar-logout-btn"
             onClick={logout}
-            className="w-full py-1.5 px-3 rounded-xl flex items-center gap-2.5 text-slate-100 hover:text-white hover:bg-white/10 text-[13px] leading-tight font-semibold transition cursor-pointer"
+            className="w-full flex items-center gap-3 text-left transition-all cursor-pointer"
           >
-            <LogOut className="w-4 h-4 shrink-0" />
+            <LogOut className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
             <span>Logout</span>
           </button>
         </div>
-      </div>
-    </aside>
+      </aside>
     );
   };
 
@@ -308,21 +428,23 @@ export const ThemeSidebarNav: React.FC<ThemeSidebarNavProps> = React.memo(({
           aria-label="ZSB AQUATICS Export Ledger Navigation"
         >
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-2xs"
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-2xs"
             onClick={onCloseMobileDrawer}
           />
           <aside
+            data-sidebar-theme="navy-slate"
             data-testid="theme-sidebar-mobile-drawer"
-            className="relative z-10 flex flex-col w-72 max-w-[85vw] h-full bg-[#273E56] text-slate-100 border-r border-[#385775] shadow-2xl select-none"
+            className="relative z-10 flex flex-col w-72 max-w-[85vw] h-full bg-[#1f3348] text-[#dce6f1] border-r border-[#2f4761] shadow-2xl select-none"
           >
-            <div className="px-4 py-3 flex items-center justify-between gap-2.5 border-b border-white/10 shrink-0 pt-safe">
+            <div className="px-4 py-3.5 flex items-center justify-between gap-2.5 border-b border-[#2f4761] shrink-0 pt-safe">
               <button
                 type="button"
+                data-sidebar-brand-btn="true"
                 data-mobile-chrome-btn="true"
                 onClick={() => handleSelectSheet('dashboard')}
-                className="flex items-center gap-3 min-w-0 text-left cursor-pointer min-h-[44px]"
+                className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer min-h-[44px]"
               >
-                <div className="w-9 h-9 rounded-full bg-white p-0.5 border border-[#CBD8E6] shadow-sm flex items-center justify-center overflow-hidden shrink-0">
+                <div className="w-9 h-9 rounded-full bg-white p-0.5 border border-[#3a5572] shadow-2xs flex items-center justify-center overflow-hidden shrink-0">
                   <img
                     src={companyProfile.logoUrl || '/assets/aistudio/Image_20260915140835_5_211_5a70ba77.jpg'}
                     alt={companyProfile.companyName}
@@ -330,10 +452,10 @@ export const ThemeSidebarNav: React.FC<ThemeSidebarNavProps> = React.memo(({
                   />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[15px] font-black tracking-tight text-amber-400 zsb-golden-brand leading-tight truncate">
+                  <div className="text-[14px] font-extrabold tracking-tight text-[#f8fafc] leading-tight truncate">
                     {companyProfile.companyName}
                   </div>
-                  <div className="text-[11px] font-medium text-sky-200 leading-tight truncate">
+                  <div className="text-[11px] font-medium text-[#9fb5cc] leading-tight truncate">
                     Export Ledger
                   </div>
                 </div>
@@ -341,62 +463,31 @@ export const ThemeSidebarNav: React.FC<ThemeSidebarNavProps> = React.memo(({
 
               <button
                 type="button"
+                data-sidebar-chrome-btn="true"
                 data-mobile-chrome-btn="true"
                 onClick={onCloseMobileDrawer}
                 aria-label="Close Export Ledger Menu"
-                className="w-11 h-11 rounded-xl bg-white/10 text-white hover:bg-white/20 active:bg-white/25 flex items-center justify-center transition cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
             </div>
 
-            <nav aria-label="Mobile Workbook Sheets Menu" className="flex-1 overflow-y-auto py-3 px-3 space-y-2">
-              {visibleSheets.map((s) => {
-                const isActive = activeTab === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    data-testid={`mobile-sidebar-nav-${s.id}`}
-                    aria-current={isActive ? 'page' : undefined}
-                    onClick={() => handleSelectSheet(s.id)}
-                    className={`w-full min-h-[44px] py-2.5 px-3.5 rounded-xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer border ${
-                      isActive
-                        ? 'bg-[#273E56] text-white border-amber-400 font-bold shadow-xs'
-                        : 'bg-[#273E56] text-slate-100 border-white/15 hover:text-white font-medium'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {renderSheetIcon(s.id, isActive)}
-                      <span className="text-[13px] leading-tight truncate">
-                        {s.shortLabel || s.label}
-                      </span>
-                    </div>
-                    {s.badge !== undefined && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums leading-none shrink-0 ${
-                          isActive ? 'bg-[#1D6CE0]/15 text-[#1D6CE0]' : 'bg-white/10 text-slate-200'
-                        }`}
-                      >
-                        {s.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            <nav aria-label="Mobile Workbook Sheets Menu" className="flex-1 overflow-y-auto py-3 px-2.5 zsb-sidebar-scroll">
+              {renderNavSections(true)}
             </nav>
 
-            <div className="border-t border-white/10 shrink-0 pb-safe">
-              <div className="px-3 py-2.5">
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl flex items-center gap-2.5 text-slate-100 hover:text-white hover:bg-white/10 text-[13px] leading-tight font-semibold transition cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4 shrink-0" />
-                  <span>Logout</span>
-                </button>
-              </div>
+            <div className="border-t border-[#2f4761] shrink-0 pb-safe px-2.5 py-2.5">
+              <button
+                type="button"
+                data-sidebar-nav-btn="true"
+                data-sidebar-logout="true"
+                onClick={logout}
+                className="w-full min-h-[44px] flex items-center gap-3 text-left transition-all cursor-pointer"
+              >
+                <LogOut className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
+                <span>Logout</span>
+              </button>
             </div>
           </aside>
         </div>

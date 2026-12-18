@@ -204,8 +204,29 @@ import {
   upsertSupplierPortalCredential,
   toggleSupplierPortalCredentialStatus,
   removeSupplierPortalCredential,
-  authenticateSupplierPortal,
 } from '../utils/supplierPortal.ts';
+import {
+  flushPendingServerWrites,
+  getInitialPublicBranding,
+  getInitialServerUser,
+  loginSupplierOnServer,
+  loginWithServer,
+  logoutFromServer,
+  serverStorage,
+  signupWithServer,
+  type StaffSignupPayload,
+} from '../utils/serverStorage.ts';
+import {
+  createCustomUndoEntry,
+  createEmptyUndoRedoState,
+  createLedgerUndoEntry,
+  getUndoRedoSummary,
+  LedgerUndoSnapshot,
+  popRedoEntry,
+  popUndoEntry,
+  pushUndoEntry,
+  UndoRedoStackState,
+} from '../utils/undoRedoHistory.ts';
 
 const createEmptyPackingDraftRows = (): PackingItemRow[] =>
   ['1', '2', '3', '4', '5'].map((id) => ({
@@ -268,7 +289,8 @@ export interface SuperAdminClearModalConfig {
 interface AppContextType {
   isAuthenticated: boolean;
   currentUser: AuthUser | null;
-  login: (usernameOrEmail: string, password: string) => AuthVerificationResult;
+  login: (usernameOrEmail: string, password: string) => Promise<AuthVerificationResult>;
+  signup: (input: StaffSignupPayload) => Promise<AuthVerificationResult>;
   logout: () => void;
 
   auditLogs: AuditLogRecord[];
@@ -529,6 +551,21 @@ interface AppContextType {
   // Notification toast
   showToast: (msg: string) => void;
 
+  // Global Undo & Redo History (Restores accidentally deleted/modified rows & forms)
+  canUndo: boolean;
+  canRedo: boolean;
+  undoCount: number;
+  redoCount: number;
+  nextUndoLabel: string | null;
+  nextRedoLabel: string | null;
+  undoLastAction: () => boolean;
+  redoLastAction: () => boolean;
+  registerUndoableAction: (input: {
+    label: string;
+    undo: () => void;
+    redo: () => void;
+  }) => void;
+
   // Shipment QR Code Deep-Link Focus
   focusedShipmentInvoice: string | null;
   openShipmentDetails: (invoiceNumber: string, shippingMark?: string) => void;
@@ -555,7 +592,16 @@ interface AppContextType {
   verifySupplierPortalLogin: (
     supplierName: string,
     password: string
-  ) => Promise<SupplierPortalAuthResult>;
+  ) => Promise<
+    SupplierPortalAuthResult & {
+      scopedData?: {
+        purchases: PurchaseRecord[];
+        payments: PaymentRecord[];
+        supplierCredits: SupplierCreditRecord[];
+        companyProfile?: Partial<CompanyProfile>;
+      };
+    }
+  >;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -590,37 +636,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const initialDeepLink =
     typeof window !== 'undefined' ? parseShipmentDeepLink(window.location.search) : null;
 
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        const saved = sessionStorage.getItem(STORAGE_KEYS.AUTH_USER);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed && typeof parsed === 'object' && parsed.username) {
-            return parsed as AuthUser;
-          }
-        }
-        const searchParams = new URLSearchParams(window.location.search);
-        if (
-          searchParams.get('autostart') === '1' ||
-          Boolean(searchParams.get('wechat_tx')) ||
-          Boolean(searchParams.get('wechat_tmp_token')) ||
-          initialDeepLink?.isShipmentLink
-        ) {
-          return {
-            username: DEFAULT_ADMIN_ACCOUNTS[0].username,
-            displayName: DEFAULT_ADMIN_ACCOUNTS[0].displayName,
-            role: DEFAULT_ADMIN_ACCOUNTS[0].role,
-            email: DEFAULT_ADMIN_ACCOUNTS[0].email,
-            loginAt: new Date().toISOString(),
-          };
-        }
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  });
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getInitialServerUser());
 
   const isAuthenticated = Boolean(currentUser);
 
@@ -632,7 +648,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(privateDraftStorageKey);
+      const saved = serverStorage.getItem(privateDraftStorageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && parsed.ownerUsername === (currentUser?.username || 'anonymous')) {
@@ -657,7 +673,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setPrivateImportDraft(nextDraft);
     try {
-      localStorage.setItem(privateDraftStorageKey, JSON.stringify(nextDraft));
+      serverStorage.setItem(privateDraftStorageKey, JSON.stringify(nextDraft));
     } catch (e) {
       console.error('Failed to save private import draft:', e);
     }
@@ -667,7 +683,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const clearPrivateImportDraft = () => {
     setPrivateImportDraft(null);
     try {
-      localStorage.removeItem(privateDraftStorageKey);
+      serverStorage.removeItem(privateDraftStorageKey);
     } catch {
       // ignore
     }
@@ -675,7 +691,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.AUDIT_LOGS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.AUDIT_LOGS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? parsed : [];
@@ -736,8 +752,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.PROFILE);
-      if (!saved) return initialCompanyProfile;
+      const saved = serverStorage.getItem(STORAGE_KEYS.PROFILE);
+      if (!saved) {
+        const branding = getInitialPublicBranding();
+        if (branding) {
+          return {
+            ...initialCompanyProfile,
+            ...branding,
+            logoUrl:
+              typeof branding.logoUrl === 'string' && branding.logoUrl.startsWith('data:image/')
+                ? branding.logoUrl
+                : initialCompanyProfile.logoUrl,
+          };
+        }
+        return initialCompanyProfile;
+      }
       const parsed = JSON.parse(saved);
       const merged: CompanyProfile = {
         ...initialCompanyProfile,
@@ -785,7 +814,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [dropdownOptions, setDropdownOptions] = useState<DropdownOptions>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.DROPDOWNS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.DROPDOWNS);
       if (!saved) return initialDropdownOptions;
       const parsed = JSON.parse(saved);
       if (
@@ -815,15 +844,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [purchases, setPurchases] = useState<PurchaseRecord[]>(() => {
     try {
       if (isSeedRequested) {
-        localStorage.setItem('zsb_db_wipe_all_v12', '1');
-        localStorage.setItem(STORAGE_KEYS.PURCHASES, JSON.stringify(samplePurchases));
+        serverStorage.setItem('zsb_db_wipe_all_v12', '1');
+        serverStorage.setItem(STORAGE_KEYS.PURCHASES, JSON.stringify(samplePurchases));
         return samplePurchases;
       }
-      if (!localStorage.getItem('zsb_db_wipe_all_v12')) {
-        localStorage.removeItem(STORAGE_KEYS.PURCHASES);
-        return [];
-      }
-      const saved = localStorage.getItem(STORAGE_KEYS.PURCHASES);
+      const saved = serverStorage.getItem(STORAGE_KEYS.PURCHASES);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'pur') : [];
@@ -836,15 +861,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       if (isSeedRequested) {
         const seededWithSerials = ensurePackingSerialNumbers(samplePackings);
-        localStorage.setItem('zsb_db_wipe_all_v12', '1');
-        localStorage.setItem(STORAGE_KEYS.PACKINGS, JSON.stringify(seededWithSerials));
+        serverStorage.setItem('zsb_db_wipe_all_v12', '1');
+        serverStorage.setItem(STORAGE_KEYS.PACKINGS, JSON.stringify(seededWithSerials));
         return seededWithSerials;
       }
-      if (!localStorage.getItem('zsb_db_wipe_all_v12')) {
-        localStorage.removeItem(STORAGE_KEYS.PACKINGS);
-        return [];
-      }
-      const saved = localStorage.getItem(STORAGE_KEYS.PACKINGS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.PACKINGS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed)
@@ -857,11 +878,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [packingDraft, setPackingDraft] = useState<PackingFormDraft>(() => {
     try {
-      if (!localStorage.getItem('zsb_db_wipe_all_v12')) {
-        localStorage.removeItem(STORAGE_KEYS.PACKING_DRAFT);
-        return createInitialPackingDraft(0);
-      }
-      const saved = localStorage.getItem(STORAGE_KEYS.PACKING_DRAFT);
+      const saved = serverStorage.getItem(STORAGE_KEYS.PACKING_DRAFT);
       if (!saved) return createInitialPackingDraft(0);
       const parsed = JSON.parse(saved);
       if (parsed && typeof parsed === 'object' && Array.isArray(parsed.rows)) {
@@ -884,15 +901,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [payments, setPayments] = useState<PaymentRecord[]>(() => {
     try {
       if (isSeedRequested) {
-        localStorage.setItem('zsb_db_wipe_all_v12', '1');
-        localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(samplePayments));
+        serverStorage.setItem('zsb_db_wipe_all_v12', '1');
+        serverStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(samplePayments));
         return samplePayments;
       }
-      if (!localStorage.getItem('zsb_db_wipe_all_v12')) {
-        localStorage.removeItem(STORAGE_KEYS.PAYMENTS);
-        return [];
-      }
-      const saved = localStorage.getItem(STORAGE_KEYS.PAYMENTS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.PAYMENTS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       const deduped = Array.isArray(parsed) ? deduplicateRecords(parsed, 'pay') : [];
@@ -924,11 +937,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [otherCosts, setOtherCosts] = useState<OtherCostRecord[]>(() => {
     try {
-      if (!localStorage.getItem('zsb_db_wipe_all_v12')) {
-        localStorage.removeItem(STORAGE_KEYS.OTHER_COSTS);
-        return [];
-      }
-      const saved = localStorage.getItem(STORAGE_KEYS.OTHER_COSTS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.OTHER_COSTS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'cost') : [];
@@ -939,11 +948,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [supplierCredits, setSupplierCredits] = useState<SupplierCreditRecord[]>(() => {
     try {
-      if (!localStorage.getItem('zsb_db_wipe_all_v12')) {
-        localStorage.removeItem(STORAGE_KEYS.SUPPLIER_CREDITS);
-        return [];
-      }
-      const saved = localStorage.getItem(STORAGE_KEYS.SUPPLIER_CREDITS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.SUPPLIER_CREDITS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'cn') : [];
@@ -954,11 +959,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [mortalities, setMortalities] = useState<MortalityRecord[]>(() => {
     try {
-      if (!localStorage.getItem('zsb_db_wipe_all_v12')) {
-        localStorage.removeItem(STORAGE_KEYS.MORTALITIES);
-        return [];
-      }
-      const saved = localStorage.getItem(STORAGE_KEYS.MORTALITIES);
+      const saved = serverStorage.getItem(STORAGE_KEYS.MORTALITIES);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'mort') : [];
@@ -969,7 +970,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [partnerDeposits, setPartnerDeposits] = useState<PartnerDepositRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.PARTNER_DEPOSITS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.PARTNER_DEPOSITS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'pdep') : [];
@@ -980,7 +981,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [partnerWithdrawals, setPartnerWithdrawals] = useState<PartnerWithdrawalRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.PARTNER_WITHDRAWALS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.PARTNER_WITHDRAWALS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'pwdr') : [];
@@ -991,7 +992,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [profitDistributions, setProfitDistributions] = useState<ProfitDistributionRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.PROFIT_DISTRIBUTIONS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.PROFIT_DISTRIBUTIONS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'pdist') : [];
@@ -1002,7 +1003,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [balanceIncomes, setBalanceIncomes] = useState<BalanceIncomeRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.BALANCE_INCOMES);
+      const saved = serverStorage.getItem(STORAGE_KEYS.BALANCE_INCOMES);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'binc') : [];
@@ -1013,7 +1014,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpenseRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.RECURRING_EXPENSES);
+      const saved = serverStorage.getItem(STORAGE_KEYS.RECURRING_EXPENSES);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'rexp') : [];
@@ -1024,7 +1025,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [externalDebts, setExternalDebts] = useState<ExternalDebtRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.EXTERNAL_DEBTS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.EXTERNAL_DEBTS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'edebt') : [];
@@ -1035,7 +1036,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [businessDocuments, setBusinessDocuments] = useState<BusinessDocumentRecord[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.BUSINESS_DOCUMENTS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.BUSINESS_DOCUMENTS);
       if (!saved) return [];
       const parsed = JSON.parse(saved);
       return Array.isArray(parsed) ? deduplicateRecords(parsed, 'bdoc') : [];
@@ -1047,7 +1048,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [partnerNotifications, setPartnerNotifications] = useState<PartnerNotificationLogRecord[]>(
     () => {
       try {
-        const saved = localStorage.getItem(STORAGE_KEYS.PARTNER_NOTIFICATIONS);
+        const saved = serverStorage.getItem(STORAGE_KEYS.PARTNER_NOTIFICATIONS);
         if (!saved) return [];
         const parsed = JSON.parse(saved);
         return Array.isArray(parsed) ? parsed.slice(0, 100) : [];
@@ -1072,7 +1073,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [superAdminPassword, setSuperAdminPassword] = useState<string>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD);
+      const saved = serverStorage.getItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD);
       if (saved && saved.trim().length > 0) {
         return saved.trim();
       }
@@ -1085,19 +1086,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [supplierPortalCredentials, setSupplierPortalCredentials] = useState<
     SupplierPortalCredential[]
   >(() =>
-    loadSupplierPortalCredentials(typeof window !== 'undefined' ? window.localStorage : null)
+    loadSupplierPortalCredentials(typeof window !== 'undefined' ? serverStorage : null)
   );
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     try {
-      localStorage.setItem(
+      serverStorage.setItem(
         SUPPLIER_PORTAL_CREDENTIALS_STORAGE_KEY,
         JSON.stringify(supplierPortalCredentials)
       );
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage errors
     }
-  }, [supplierPortalCredentials]);
+  }, [supplierPortalCredentials, isAuthenticated]);
 
   const [superAdminClearModal, setSuperAdminClearModal] = useState<SuperAdminClearModalConfig>({
     isOpen: false,
@@ -1178,7 +1180,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [snapshots, setSnapshots] = useState<DatabaseSnapshot[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.SNAPSHOTS);
+      const saved = serverStorage.getItem(STORAGE_KEYS.SNAPSHOTS);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -1191,11 +1193,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // Local Database Persistence Sync Status state
+  // Server Database Persistence Sync Status state
   const [isLiveSyncEnabled, setIsLiveSyncEnabled] = useState<boolean>(() => {
     try {
       if (typeof window !== 'undefined') {
-        const saved = localStorage.getItem(STORAGE_KEYS.LIVE_SYNC);
+        const saved = serverStorage.getItem(STORAGE_KEYS.LIVE_SYNC);
         if (saved !== null) {
           return saved === 'true';
         }
@@ -1214,7 +1216,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let resolvedBackupIso = '';
     try {
       if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem(STORAGE_KEYS.LAST_BACKUP_AT);
+        const stored = serverStorage.getItem(STORAGE_KEYS.LAST_BACKUP_AT);
         if (stored && !isNaN(new Date(stored).getTime())) {
           resolvedBackupIso = stored;
         }
@@ -1250,11 +1252,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return true;
     }
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      serverStorage.setItem(key, JSON.stringify(value));
       lastWrittenRefMap.current.set(key, value);
       return true;
     } catch (err) {
-      console.error(`Failed to persist ${key} to localStorage:`, err);
+      console.error(`Failed to persist ${key} to server storage:`, err);
       return false;
     }
   };
@@ -1353,8 +1355,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return 0;
         }
 
-        // Atomically push synced collections into localStorage + IndexedDB + React state
-        const storage = typeof window !== 'undefined' ? window.localStorage : null;
+        // Atomically push synced collections into serverStorage + React state
+        const storage = typeof window !== 'undefined' ? serverStorage : null;
         if (result.countsByEntity.purchase > 0) {
           mutatedCollectionsRef.current.purchases = true;
           purchasesRef.current = result.collections.purchases;
@@ -1413,7 +1415,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         if (result.countsByEntity.mortality > 0) {
-          localStorage.setItem(
+          serverStorage.setItem(
             STORAGE_KEYS.MORTALITIES,
             JSON.stringify(result.collections.mortalities)
           );
@@ -1426,7 +1428,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const nowIso = new Date().toISOString();
         setLastBackgroundSyncAt(nowIso);
-        localStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, nowIso);
+        serverStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, nowIso);
+        await flushPendingServerWrites(false);
         updateSyncTelemetry({
           syncStatus: 'synced',
           lastSyncedAt: nowIso,
@@ -1560,7 +1563,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       lastBackupAt: isoTimestamp,
     });
     try {
-      localStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, isoTimestamp);
+      serverStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, isoTimestamp);
     } catch (e) {
       console.error(e);
     }
@@ -1590,7 +1593,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (options?.markMutated) {
         mutatedCollectionsRef.current[collectionKey] = true;
       }
-      const storage = typeof window !== 'undefined' ? window.localStorage : null;
+      const storage = typeof window !== 'undefined' ? serverStorage : null;
       const res = await persistCollectionDual({
         storageKey,
         storeName,
@@ -1602,20 +1605,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.savedToLocalStorage || res.savedToIndexedDb) {
         lastWrittenRefMap.current.set(storageKey, records);
       }
-      if (
-        res.quotaExceeded &&
-        res.savedToIndexedDb &&
-        options?.notifyOnQuotaFallback !== false &&
-        !quotaToastShownRef.current
-      ) {
-        quotaToastShownRef.current = true;
-        showToast(
-          'Large dataset saved safely to browser IndexedDB storage (exceeded 5MB localStorage limit).'
-        );
-      }
       return res;
     },
-    [showToast]
+    []
   );
 
   const flushAllStoresNow = async (
@@ -1704,6 +1696,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ]);
 
       const completedAt = new Date().toISOString();
+      try {
+        serverStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, completedAt);
+      } catch (e) {
+        console.error(e);
+      }
+      await flushPendingServerWrites(false);
+
       const finalStatus =
         options?.targetStatus !== undefined
           ? options.targetStatus
@@ -1720,17 +1719,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncStatus: finalStatus,
         isForcingSync: false,
       });
-      try {
-        localStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, completedAt);
-      } catch (e) {
-        console.error(e);
-      }
 
       if (!options?.silent) {
         const recordTotal =
           purchases.length + packings.length + payments.length + otherCosts.length;
         showToast(
-          `Force Sync complete: ${recordTotal} ledger records backed up at ${formatSyncTimestamp(
+          `Force Sync complete: ${recordTotal} ledger records saved to server at ${formatSyncTimestamp(
             completedAt
           )}.`
         );
@@ -1744,7 +1738,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isForcingSync: false,
       });
       if (!options?.silent) {
-        showToast('Force Sync encountered a local storage write error.');
+        showToast('Force Sync encountered a server storage write error.');
       }
       return false;
     }
@@ -1774,7 +1768,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isLiveSyncEnabledRef.current = nextValue;
       setIsLiveSyncEnabled(nextValue);
       try {
-        localStorage.setItem(STORAGE_KEYS.LIVE_SYNC, String(nextValue));
+        serverStorage.setItem(STORAGE_KEYS.LIVE_SYNC, String(nextValue));
       } catch (e) {
         console.error(e);
       }
@@ -1848,6 +1842,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         debouncedSaveTimersRef.current.delete(entityLabel);
         try {
           await writeFn();
+          await flushPendingServerWrites(false);
           triggerDebouncedAutoSaveIndicator(entityLabel);
           if (syncTimerRef.current) {
             clearTimeout(syncTimerRef.current);
@@ -1890,16 +1885,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Sync to localStorage
+  // Sync to serverStorage
   useEffect(() => {
     persistWithSyncIndicator('Company Profile', () => {
-      localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(companyProfile));
+      serverStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(companyProfile));
     });
   }, [companyProfile]);
 
   useEffect(() => {
     persistWithSyncIndicator('Master Lists', () => {
-      localStorage.setItem(STORAGE_KEYS.DROPDOWNS, JSON.stringify(dropdownOptions));
+      serverStorage.setItem(STORAGE_KEYS.DROPDOWNS, JSON.stringify(dropdownOptions));
     });
   }, [dropdownOptions]);
 
@@ -1935,7 +1930,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     persistWithSyncIndicator('Packing Draft', () => {
-      localStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(packingDraft));
+      serverStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(packingDraft));
     });
   }, [packingDraft]);
 
@@ -1971,7 +1966,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     persistWithSyncIndicator('Supplier Credits', () => {
-      localStorage.setItem(
+      serverStorage.setItem(
         STORAGE_KEYS.SUPPLIER_CREDITS,
         JSON.stringify(supplierCredits)
       );
@@ -1980,49 +1975,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     persistWithSyncIndicator('Mortality Log', () => {
-      localStorage.setItem(STORAGE_KEYS.MORTALITIES, JSON.stringify(mortalities));
+      serverStorage.setItem(STORAGE_KEYS.MORTALITIES, JSON.stringify(mortalities));
     });
   }, [mortalities]);
 
   useEffect(() => {
     persistWithSyncIndicator('Partner Deposit Shares', () => {
-      localStorage.setItem(STORAGE_KEYS.PARTNER_DEPOSITS, JSON.stringify(partnerDeposits));
+      serverStorage.setItem(STORAGE_KEYS.PARTNER_DEPOSITS, JSON.stringify(partnerDeposits));
     });
   }, [partnerDeposits]);
 
   useEffect(() => {
     persistWithSyncIndicator('Partner Withdrawals', () => {
-      localStorage.setItem(STORAGE_KEYS.PARTNER_WITHDRAWALS, JSON.stringify(partnerWithdrawals));
+      serverStorage.setItem(STORAGE_KEYS.PARTNER_WITHDRAWALS, JSON.stringify(partnerWithdrawals));
     });
   }, [partnerWithdrawals]);
 
   useEffect(() => {
     persistWithSyncIndicator('Profit Distributions', () => {
-      localStorage.setItem(STORAGE_KEYS.PROFIT_DISTRIBUTIONS, JSON.stringify(profitDistributions));
+      serverStorage.setItem(STORAGE_KEYS.PROFIT_DISTRIBUTIONS, JSON.stringify(profitDistributions));
     });
   }, [profitDistributions]);
 
   useEffect(() => {
     persistWithSyncIndicator('Balance Income Ledger', () => {
-      localStorage.setItem(STORAGE_KEYS.BALANCE_INCOMES, JSON.stringify(balanceIncomes));
+      serverStorage.setItem(STORAGE_KEYS.BALANCE_INCOMES, JSON.stringify(balanceIncomes));
     });
   }, [balanceIncomes]);
 
   useEffect(() => {
     persistWithSyncIndicator('Recurring Expenses', () => {
-      localStorage.setItem(STORAGE_KEYS.RECURRING_EXPENSES, JSON.stringify(recurringExpenses));
+      serverStorage.setItem(STORAGE_KEYS.RECURRING_EXPENSES, JSON.stringify(recurringExpenses));
     });
   }, [recurringExpenses]);
 
   useEffect(() => {
     persistWithSyncIndicator('External Debts', () => {
-      localStorage.setItem(STORAGE_KEYS.EXTERNAL_DEBTS, JSON.stringify(externalDebts));
+      serverStorage.setItem(STORAGE_KEYS.EXTERNAL_DEBTS, JSON.stringify(externalDebts));
     });
   }, [externalDebts]);
 
   useEffect(() => {
     persistWithSyncIndicator('Business Documents', () => {
-      localStorage.setItem(STORAGE_KEYS.BUSINESS_DOCUMENTS, JSON.stringify(businessDocuments));
+      serverStorage.setItem(STORAGE_KEYS.BUSINESS_DOCUMENTS, JSON.stringify(businessDocuments));
     });
   }, [businessDocuments]);
 
@@ -2084,7 +2079,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isInitialMountRef.current) return undefined;
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(
+        serverStorage.setItem(
           STORAGE_KEYS.PARTNER_NOTIFICATIONS,
           JSON.stringify(partnerNotifications.slice(0, 100))
         );
@@ -2097,13 +2092,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     persistWithSyncIndicator('Security Config', () => {
-      localStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, superAdminPassword);
+      serverStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, superAdminPassword);
     });
   }, [superAdminPassword]);
 
   useEffect(() => {
     persistWithSyncIndicator('Snapshot Archive', () => {
-      localStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(snapshots));
+      serverStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(snapshots));
     });
   }, [snapshots]);
 
@@ -2111,7 +2106,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isInitialMountRef.current) return undefined;
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(auditLogs));
+        serverStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(auditLogs));
       } catch (e) {
         console.error(e);
       }
@@ -2121,18 +2116,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     isInitialMountRef.current = false;
-    try {
-      const existingBackup = localStorage.getItem(STORAGE_KEYS.LAST_BACKUP_AT);
-      if (!existingBackup || isNaN(new Date(existingBackup).getTime())) {
-        localStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, initialBackupIsoRef.current!);
+    if (currentUserRef.current) {
+      try {
+        const existingBackup = serverStorage.getItem(STORAGE_KEYS.LAST_BACKUP_AT);
+        if (!existingBackup || isNaN(new Date(existingBackup).getTime())) {
+          serverStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, initialBackupIsoRef.current!);
+        }
+      } catch {
+        // ignore storage error
       }
-    } catch {
-      // ignore storage error
     }
 
     const handleBeforeUnloadFlush = () => {
+      if (!currentUserRef.current) return;
       if (debouncedSaveTimersRef.current.size === 0) return;
-      const storage = typeof window !== 'undefined' ? window.localStorage : null;
+      const storage = typeof window !== 'undefined' ? serverStorage : null;
       if (mutatedCollectionsRef.current.purchases) {
         persistCollectionLocalSync(STORAGE_KEYS.PURCHASES, purchasesRef.current, storage);
       }
@@ -2145,6 +2143,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (mutatedCollectionsRef.current.otherCosts) {
         persistCollectionLocalSync(STORAGE_KEYS.OTHER_COSTS, otherCostsRef.current, storage);
       }
+      void flushPendingServerWrites(true);
     };
 
     window.addEventListener('beforeunload', handleBeforeUnloadFlush);
@@ -2163,12 +2162,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // One-time cleanup of obsolete storage versions & IndexedDB hydration fallback on startup
+  // One-time cleanup of obsolete storage versions on server store
   useEffect(() => {
+    if (!currentUserRef.current) {
+      idbHydrationCompleteRef.current = true;
+      return;
+    }
     let cancelled = false;
 
     const runStartupCleanupAndHydration = async () => {
-      const storage = typeof window !== 'undefined' ? window.localStorage : null;
+      const storage = typeof window !== 'undefined' ? serverStorage : null;
       try {
         const legacyKeys = [
           'zsb_purchases_v1',
@@ -2216,24 +2219,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           'zsb_exporter_slip_custom_rows_v2',
           'zsb_exporter_slip_custom_rows_v3',
         ];
-        let hadLegacyKeys = false;
         legacyKeys.forEach((k) => {
-          if (storage?.getItem(k) !== null && storage?.getItem(k) !== undefined) {
-            hadLegacyKeys = true;
-          }
           storage?.removeItem(k);
         });
-        sessionStorage.removeItem('zsb_auth_user_v1');
-
-        const hadWipeFlag = Boolean(storage?.getItem(WIPE_MIGRATION_FLAG_KEY));
-        if (!hadWipeFlag) {
-          ensureWipeMigrationFlag(storage);
-          if (hadLegacyKeys) {
-            await indexedStorageDriver.clearAllStores();
-            idbHydrationCompleteRef.current = true;
-            return;
-          }
-        }
+        ensureWipeMigrationFlag(storage);
 
         const [idbPurchases, idbPackings, idbPayments, idbOtherCosts] = await Promise.all([
           indexedStorageDriver.loadCollection<PurchaseRecord>(DB_STORE_NAMES.PURCHASES),
@@ -2371,7 +2360,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       () => {
         setAuditLogs([]);
         try {
-          localStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify([]));
+          serverStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify([]));
         } catch (e) {
           console.error(e);
         }
@@ -2380,32 +2369,253 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const login = (usernameOrEmail: string, password: string): AuthVerificationResult => {
-    const verification = authenticateUser(usernameOrEmail, password, superAdminPassword);
+  // =========================================================================
+  // GLOBAL UNDO / REDO HISTORY MANAGER (Recover accidentally deleted rows)
+  // =========================================================================
+  const [undoHistoryState, setUndoHistoryState] = useState<UndoRedoStackState>(() =>
+    createEmptyUndoRedoState()
+  );
+  const undoHistoryRef = useRef<UndoRedoStackState>(undoHistoryState);
+  undoHistoryRef.current = undoHistoryState;
+
+  const latestLedgerSnapshotRef = useRef<LedgerUndoSnapshot>({
+    purchases,
+    packings,
+    payments,
+    otherCosts,
+    supplierCredits,
+    mortalities,
+    partnerDeposits,
+    partnerWithdrawals,
+    profitDistributions,
+    balanceIncomes,
+    recurringExpenses,
+    externalDebts,
+    businessDocuments,
+  });
+  latestLedgerSnapshotRef.current = {
+    purchases,
+    packings,
+    payments,
+    otherCosts,
+    supplierCredits,
+    mortalities,
+    partnerDeposits,
+    partnerWithdrawals,
+    profitDistributions,
+    balanceIncomes,
+    recurringExpenses,
+    externalDebts,
+    businessDocuments,
+  };
+
+  const captureLedgerUndoCheckpoint = useCallback((label: string) => {
+    const entry = createLedgerUndoEntry(label, latestLedgerSnapshotRef.current);
+    const nextState = pushUndoEntry(undoHistoryRef.current, entry);
+    undoHistoryRef.current = nextState;
+    setUndoHistoryState(nextState);
+  }, []);
+
+  const registerUndoableAction = useCallback(
+    (input: { label: string; undo: () => void; redo: () => void }) => {
+      const entry = createCustomUndoEntry(input);
+      const nextState = pushUndoEntry(undoHistoryRef.current, entry);
+      undoHistoryRef.current = nextState;
+      setUndoHistoryState(nextState);
+    },
+    []
+  );
+
+  const applyLedgerUndoSnapshot = useCallback(
+    (snapshot: LedgerUndoSnapshot) => {
+      latestLedgerSnapshotRef.current = { ...snapshot };
+      mutatedCollectionsRef.current = {
+        purchases: true,
+        packings: true,
+        payments: true,
+        otherCosts: true,
+      };
+      purchasesRef.current = snapshot.purchases;
+      packingsRef.current = snapshot.packings;
+      paymentsRef.current = snapshot.payments;
+      otherCostsRef.current = snapshot.otherCosts;
+      lastWrittenRefMap.current.set(STORAGE_KEYS.PURCHASES, snapshot.purchases);
+      lastWrittenRefMap.current.set(STORAGE_KEYS.PACKINGS, snapshot.packings);
+      lastWrittenRefMap.current.set(STORAGE_KEYS.PAYMENTS, snapshot.payments);
+      lastWrittenRefMap.current.set(STORAGE_KEYS.OTHER_COSTS, snapshot.otherCosts);
+
+      setPurchases(snapshot.purchases);
+      setPackings(snapshot.packings);
+      setPayments(snapshot.payments);
+      setOtherCosts(snapshot.otherCosts);
+      setSupplierCredits(snapshot.supplierCredits);
+      setMortalities(snapshot.mortalities);
+      setPartnerDeposits(snapshot.partnerDeposits);
+      setPartnerWithdrawals(snapshot.partnerWithdrawals);
+      setProfitDistributions(snapshot.profitDistributions);
+      setBalanceIncomes(snapshot.balanceIncomes);
+      setRecurringExpenses(snapshot.recurringExpenses);
+      setExternalDebts(snapshot.externalDebts);
+      setBusinessDocuments(snapshot.businessDocuments);
+
+      void persistCoreCollection(
+        'purchases',
+        STORAGE_KEYS.PURCHASES,
+        DB_STORE_NAMES.PURCHASES,
+        snapshot.purchases,
+        { markMutated: true }
+      );
+      void persistCoreCollection(
+        'packings',
+        STORAGE_KEYS.PACKINGS,
+        DB_STORE_NAMES.PACKINGS,
+        snapshot.packings,
+        { markMutated: true }
+      );
+      void persistCoreCollection(
+        'payments',
+        STORAGE_KEYS.PAYMENTS,
+        DB_STORE_NAMES.PAYMENTS,
+        snapshot.payments,
+        { markMutated: true }
+      );
+      void persistCoreCollection(
+        'otherCosts',
+        STORAGE_KEYS.OTHER_COSTS,
+        DB_STORE_NAMES.OTHER_COSTS,
+        snapshot.otherCosts,
+        { markMutated: true }
+      );
+      try {
+        serverStorage.setItem(STORAGE_KEYS.SUPPLIER_CREDITS, JSON.stringify(snapshot.supplierCredits));
+        serverStorage.setItem(STORAGE_KEYS.MORTALITIES, JSON.stringify(snapshot.mortalities));
+        serverStorage.setItem(STORAGE_KEYS.PARTNER_DEPOSITS, JSON.stringify(snapshot.partnerDeposits));
+        serverStorage.setItem(STORAGE_KEYS.PARTNER_WITHDRAWALS, JSON.stringify(snapshot.partnerWithdrawals));
+        serverStorage.setItem(STORAGE_KEYS.PROFIT_DISTRIBUTIONS, JSON.stringify(snapshot.profitDistributions));
+        serverStorage.setItem(STORAGE_KEYS.BALANCE_INCOMES, JSON.stringify(snapshot.balanceIncomes));
+        serverStorage.setItem(STORAGE_KEYS.RECURRING_EXPENSES, JSON.stringify(snapshot.recurringExpenses));
+        serverStorage.setItem(STORAGE_KEYS.EXTERNAL_DEBTS, JSON.stringify(snapshot.externalDebts));
+        serverStorage.setItem(STORAGE_KEYS.BUSINESS_DOCUMENTS, JSON.stringify(snapshot.businessDocuments));
+      } catch (e) {
+        console.error('Undo/Redo persistence error:', e);
+      }
+      emitPaymentSyncTrigger({
+        category: 'supplier',
+        action: 'update',
+        invoiceNumber: 'UNDO-REDO-SYNC',
+      });
+      void flushPendingServerWrites(false);
+    },
+    [persistCoreCollection]
+  );
+
+  const undoLastAction = useCallback((): boolean => {
+    const { nextState, entry } = popUndoEntry(
+      undoHistoryRef.current,
+      latestLedgerSnapshotRef.current
+    );
+    if (!entry) {
+      showToast('Nothing to undo.');
+      return false;
+    }
+
+    undoHistoryRef.current = nextState;
+    setUndoHistoryState(nextState);
+
+    if (entry.kind === 'ledger') {
+      applyLedgerUndoSnapshot(entry.before);
+    } else {
+      entry.undo();
+    }
+
+    addAuditLog({
+      action: 'UPDATE',
+      module: 'Database',
+      entityId: entry.id,
+      summary: `Undo executed: ${entry.label}`,
+    });
+    showToast(`Undone: ${entry.label}`);
+    return true;
+  }, [applyLedgerUndoSnapshot, showToast]);
+
+  const redoLastAction = useCallback((): boolean => {
+    const { nextState, entry } = popRedoEntry(
+      undoHistoryRef.current,
+      latestLedgerSnapshotRef.current
+    );
+    if (!entry) {
+      showToast('Nothing to redo.');
+      return false;
+    }
+
+    undoHistoryRef.current = nextState;
+    setUndoHistoryState(nextState);
+
+    if (entry.kind === 'ledger' && entry.after) {
+      applyLedgerUndoSnapshot(entry.after);
+    } else if (entry.kind === 'custom') {
+      entry.redo();
+    }
+
+    addAuditLog({
+      action: 'UPDATE',
+      module: 'Database',
+      entityId: entry.id,
+      summary: `Redo executed: ${entry.label}`,
+    });
+    showToast(`Redone: ${entry.label}`);
+    return true;
+  }, [applyLedgerUndoSnapshot, showToast]);
+
+  const undoRedoSummary = useMemo(
+    () => getUndoRedoSummary(undoHistoryState),
+    [undoHistoryState]
+  );
+
+  const login = async (
+    usernameOrEmail: string,
+    password: string
+  ): Promise<AuthVerificationResult> => {
+    const verification = await loginWithServer(usernameOrEmail, password);
     if (!verification.valid || !verification.user) {
       return verification;
     }
-    setCurrentUser(verification.user);
-    try {
-      sessionStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(verification.user));
-    } catch (e) {
-      console.error(e);
-    }
-    addAuditLog({
+    const entry = createAuditLogEntry({
       action: 'AUTH',
       module: 'Authentication',
       entityId: 'AUTH-LOGIN',
       summary: `Administrator "${verification.user.displayName}" (${verification.user.role}) signed in to ZSB Aquatics Trade Ledger`,
-      details: `Email: ${verification.user.email} · Verified Session`,
+      details: `Email: ${verification.user.email} · Verified Server Session`,
       actor: `${verification.user.displayName} (${verification.user.role})`,
     });
+    try {
+      const existingRaw = serverStorage.getItem(STORAGE_KEYS.AUDIT_LOGS);
+      const existing = existingRaw ? JSON.parse(existingRaw) : [];
+      const nextLogs = [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, 500);
+      serverStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(nextLogs));
+    } catch {
+      // ignore audit log write error
+    }
+    setCurrentUser(verification.user);
     showToast(`Welcome back, ${verification.user.displayName}!`);
     return verification;
   };
 
+  const signup = async (
+    input: StaffSignupPayload
+  ): Promise<AuthVerificationResult> => {
+    const result = await signupWithServer(input);
+    if (!result.valid || !result.user) {
+      return result;
+    }
+    setCurrentUser(result.user);
+    showToast(`Account created! Welcome, ${result.user.displayName}.`);
+    return result;
+  };
+
   const logout = () => {
     if (currentUser) {
-      addAuditLog({
+      const entry = createAuditLogEntry({
         action: 'AUTH',
         module: 'Authentication',
         entityId: 'AUTH-LOGOUT',
@@ -2413,16 +2623,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         details: `Account: ${currentUser.email}`,
         actor: `${currentUser.displayName} (${currentUser.role})`,
       });
+      try {
+        const nextLogs = [entry, ...auditLogs].slice(0, 500);
+        serverStorage.setItem(STORAGE_KEYS.AUDIT_LOGS, JSON.stringify(nextLogs));
+      } catch {
+        // ignore
+      }
     }
     setPendingPrintAllTarget(null);
     setPrintAllSequence(createIdlePrintAllState());
     setPrintModalData((prev) => ({ ...prev, isOpen: false }));
     setCurrentUser(null);
-    try {
-      sessionStorage.removeItem(STORAGE_KEYS.AUTH_USER);
-    } catch (e) {
-      console.error(e);
-    }
+    void logoutFromServer();
     showToast('Signed out of ZSB Aquatics Control Center.');
   };
 
@@ -2686,6 +2898,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    captureLedgerUndoCheckpoint(
+      `Update Purchase ${record.invoiceNumber || target?.invoiceNumber || id}`
+    );
     setPurchases((prev) => prev.map((p) => (p.id === id ? { ...p, ...record } : p)));
     emitPaymentSyncTrigger({
       category: 'supplier',
@@ -2720,6 +2935,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(
+          `Delete Purchase ${target?.invoiceNumber || id}`
+        );
         setPurchases((prev) => prev.filter((p) => p.id !== id));
         if (editingPurchaseId === id) {
           setEditingPurchaseId(null);
@@ -2737,7 +2955,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted purchase challan ${target?.invoiceNumber || id} (${target?.description || 'Unknown Supplier'})`,
           details: `Deleted Amount: ${companyProfile.currency} ${(target?.totalAmount ?? 0).toLocaleString()}`,
         });
-        showToast(`Super Admin verified: Purchase record ${target?.invoiceNumber || ''} deleted from database.`);
+        showToast(`Deleted Purchase ${target?.invoiceNumber || ''}. Click Undo to restore.`);
       }
     );
   };
@@ -2747,6 +2965,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const { remaining, deleted, deletedCount } = filterRecordsAfterBatchDelete(purchases, ids);
     if (deletedCount === 0) return 0;
 
+    captureLedgerUndoCheckpoint(`Delete ${deletedCount} Purchase row(s)`);
     setPurchases(remaining);
     if (editingPurchaseId && ids.includes(editingPurchaseId)) {
       setEditingPurchaseId(null);
@@ -2942,6 +3161,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    captureLedgerUndoCheckpoint(
+      `Update Packing ${record.invoiceNumber || target?.invoiceNumber || id}`
+    );
     setPackings((prev) =>
       prev.map((p) =>
         p.id === id
@@ -2981,6 +3203,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(
+          `Delete Packing ${target?.invoiceNumber || id}`
+        );
         setPackings((prev) => prev.filter((p) => p.id !== id));
         if (editingPackingId === id) {
           setEditingPackingId(null);
@@ -2992,7 +3217,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted export packing list ${target?.invoiceNumber || id} (${target?.shippingMark || 'Unknown Mark'})`,
           details: `Weight: ${target?.totalWeight ?? 0} KG · Value: RMB ${(target?.totalAmount ?? 0).toLocaleString()}`,
         });
-        showToast(`Super Admin verified: Packing record ${target?.invoiceNumber || ''} deleted from database.`);
+        showToast(`Deleted Packing ${target?.invoiceNumber || ''}. Click Undo to restore.`);
       }
     );
   };
@@ -3002,6 +3227,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const { remaining, deleted, deletedCount } = filterRecordsAfterBatchDelete(packings, ids);
     if (deletedCount === 0) return 0;
 
+    captureLedgerUndoCheckpoint(`Delete ${deletedCount} Packing row(s)`);
     setPackings(remaining);
     if (editingPackingId && ids.includes(editingPackingId)) {
       setEditingPackingId(null);
@@ -3204,6 +3430,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    captureLedgerUndoCheckpoint(
+      `Update Payment ${record.invoiceNumber || target?.invoiceNumber || id}`
+    );
     setPayments((prev) => prev.map((p) => (p.id === id ? { ...p, ...record } : p)));
     emitPaymentSyncTrigger({
       category:
@@ -3241,6 +3470,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(
+          `Delete Payment ${target?.invoiceNumber || id}`
+        );
         setPayments((prev) => prev.filter((p) => p.id !== id));
         if (editingPaymentId === id) {
           setEditingPaymentId(null);
@@ -3258,7 +3490,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted payment voucher ${target?.invoiceNumber || id} (${target?.description || 'Unknown Party'})`,
           details: `Amount: ${companyProfile.currency} ${(target?.totalAmount ?? 0).toLocaleString()}`,
         });
-        showToast(`Super Admin verified: Payment record ${target?.invoiceNumber || ''} deleted from database.`);
+        showToast(`Deleted Payment ${target?.invoiceNumber || ''}. Click Undo to restore.`);
       }
     );
   };
@@ -3268,6 +3500,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const { remaining, deleted, deletedCount } = filterRecordsAfterBatchDelete(payments, ids);
     if (deletedCount === 0) return 0;
 
+    captureLedgerUndoCheckpoint(`Delete ${deletedCount} Payment row(s)`);
     setPayments(remaining);
     if (editingPaymentId && ids.includes(editingPaymentId)) {
       setEditingPaymentId(null);
@@ -3453,6 +3686,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    captureLedgerUndoCheckpoint(`Update Expense "${updatedRecord.category}"`);
     setOtherCosts((prev) => prev.map((c) => (c.id === id ? updatedRecord : c)));
     addAuditLog({
       action: 'UPDATE',
@@ -3478,6 +3712,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(`Delete Expense "${target?.category || id}"`);
         setOtherCosts((prev) => prev.filter((c) => c.id !== id));
         addAuditLog({
           action: 'DELETE',
@@ -3486,7 +3721,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted operating expense "${target?.category || id}"`,
           details: `Amount: ${companyProfile.currency} ${(target?.amount ?? 0).toLocaleString()}`,
         });
-        showToast(`Super Admin verified: Expense deleted.`);
+        showToast(`Deleted Expense "${target?.category || ''}". Click Undo to restore.`);
       }
     );
   };
@@ -3608,6 +3843,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(`Delete Partner Deposit (${target?.partnerName || id})`);
         setPartnerDeposits((prev) => prev.filter((d) => d.id !== id));
         addAuditLog({
           action: 'DELETE',
@@ -3616,7 +3852,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted partner deposit for "${target?.partnerName || id}"`,
           details: `Amount: ${companyProfile.currency} ${(target?.amount ?? 0).toLocaleString()}`,
         });
-        showToast('Super Admin verified: Partner deposit deleted.');
+        showToast('Partner deposit deleted. Click Undo to restore.');
       }
     );
   };
@@ -3869,6 +4105,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(`Delete Partner Withdrawal (${target?.partnerName || id})`);
         setPartnerWithdrawals((prev) => prev.filter((w) => w.id !== id));
         addAuditLog({
           action: 'DELETE',
@@ -3877,7 +4114,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted partner withdrawal for "${target?.partnerName || id}"`,
           details: `Amount: ${companyProfile.currency} ${(target?.amount ?? 0).toLocaleString()}`,
         });
-        showToast('Super Admin verified: Partner withdrawal deleted.');
+        showToast('Partner withdrawal deleted. Click Undo to restore.');
       }
     );
   };
@@ -3965,6 +4202,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(`Delete Profit Payout (${target?.targetYearMonth || id})`);
         setProfitDistributions((prev) => prev.filter((d) => d.id !== id));
         addAuditLog({
           action: 'DELETE',
@@ -3973,7 +4211,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted profit distribution payout (${target?.targetYearMonth || id})`,
           details: `Amount: ${companyProfile.currency} ${(target?.distributedAmount ?? 0).toLocaleString()}`,
         });
-        showToast('Super Admin verified: Profit distribution payout deleted.');
+        showToast('Profit distribution payout deleted. Click Undo to restore.');
       }
     );
   };
@@ -4085,6 +4323,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteRecurringExpense = (ruleId: string) => {
     const target = recurringExpenses.find((r) => r.id === ruleId);
     if (!target) return;
+    captureLedgerUndoCheckpoint(`Delete Recurring Expense "${target.title}"`);
     setRecurringExpenses((prev) => prev.filter((r) => r.id !== ruleId));
     addAuditLog({
       action: 'DELETE',
@@ -4093,7 +4332,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       summary: `Deleted recurring expense rule "${target.title}"`,
       details: `Monthly Fixed Cost was ${companyProfile.currency} ${target.amount.toLocaleString()}`,
     });
-    showToast(`Deleted recurring expense rule "${target.title}".`);
+    showToast(`Deleted recurring expense "${target.title}". Click Undo to restore.`);
   };
 
   const runDueRecurringExpensesNow = (silent: boolean = false): number => {
@@ -4268,6 +4507,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteExternalDebtRepayment = (debtId: string, repaymentId: string) => {
     const targetDebt = externalDebts.find((d) => d.id === debtId);
     const targetRep = targetDebt?.repayments?.find((r) => r.id === repaymentId);
+    captureLedgerUndoCheckpoint(`Delete Debt Repayment (${targetDebt?.title || debtId})`);
     setExternalDebts((prev) =>
       prev.map((debt) =>
         debt.id === debtId
@@ -4284,7 +4524,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       entityId: repaymentId,
       summary: `Removed repayment (${companyProfile.currency} ${(targetRep?.amount ?? 0).toLocaleString()}) from "${targetDebt?.title || debtId}"`,
     });
-    showToast('External debt repayment removed and schedule updated.');
+    showToast('External debt repayment removed. Click Undo to restore.');
   };
 
   const deleteExternalDebt = (debtId: string) => {
@@ -4302,6 +4542,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(`Delete External Debt "${target?.title || debtId}"`);
         setExternalDebts((prev) => prev.filter((d) => d.id !== debtId));
         addAuditLog({
           action: 'DELETE',
@@ -4310,7 +4551,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted External Debt "${target?.title || debtId}"`,
           details: `Restored ${companyProfile.currency} ${obligation.toLocaleString()} back to Total Balance`,
         });
-        showToast('Super Admin verified: External Debt deleted & Total Balance updated.');
+        showToast('External Debt deleted. Click Undo to restore.');
       }
     );
   };
@@ -4329,6 +4570,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(`Delete Income "${target?.source || id}"`);
         setBalanceIncomes((prev) => prev.filter((inc) => inc.id !== id));
         addAuditLog({
           action: 'DELETE',
@@ -4337,7 +4579,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted Total Balance income "${target?.source || id}"`,
           details: `Amount: ${companyProfile.currency} ${(target?.amount ?? 0).toLocaleString()}`,
         });
-        showToast('Super Admin verified: Income entry deleted.');
+        showToast('Income entry deleted. Click Undo to restore.');
       }
     );
   };
@@ -4469,6 +4711,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(
+          `Delete Credit Note ${target?.creditNoteNumber || id}`
+        );
         setSupplierCredits((prev) => prev.filter((cn) => cn.id !== id));
         addAuditLog({
           action: 'DELETE',
@@ -4477,7 +4722,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           summary: `Super Admin verified & deleted supplier credit note ${target?.creditNoteNumber || id}`,
           details: `Supplier: ${target?.supplierName || '-'} · Amount: ${companyProfile.currency} ${(target?.amount ?? 0).toLocaleString()}`,
         });
-        showToast('Super Admin verified: Supplier credit note deleted.');
+        showToast('Supplier credit note deleted. Click Undo to restore.');
       }
     );
   };
@@ -4490,6 +4735,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
     if (deletedCount === 0) return 0;
 
+    captureLedgerUndoCheckpoint(`Delete ${deletedCount} Credit Note(s)`);
     setSupplierCredits(remaining);
     addAuditLog({
       action: 'DELETE',
@@ -4498,7 +4744,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       summary: `Batch deleted ${deletedCount} supplier credit note(s)`,
       details: `Credit Notes: ${deleted.map((d) => d.creditNoteNumber).slice(0, 6).join(', ')}`,
     });
-    showToast(`Deleted ${deletedCount} selected supplier credit note(s) from database.`);
+    showToast(`Deleted ${deletedCount} supplier credit note(s). Click Undo to restore.`);
     return deletedCount;
   };
 
@@ -4570,6 +4816,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : undefined,
       },
       () => {
+        captureLedgerUndoCheckpoint(
+          `Delete Mortality Log (${target?.species || id})`
+        );
         setMortalities((prev) => prev.filter((m) => m.id !== id));
         addAuditLog({
           action: 'DELETE',
@@ -4577,7 +4826,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           entityId: id,
           summary: `Super Admin verified & deleted mortality record (${target?.quantityKg || 0} KG · ${target?.species || id})`,
         });
-        showToast('Super Admin verified: Deleted mortality record. Stock adjustment restored.');
+        showToast('Deleted mortality record. Click Undo to restore.');
       }
     );
   };
@@ -4627,6 +4876,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteBusinessDocument = (id: string) => {
     const target = businessDocuments.find((d) => d.id === id);
+    captureLedgerUndoCheckpoint(`Delete Document "${target?.title || id}"`);
     setBusinessDocuments((prev) => prev.filter((d) => d.id !== id));
     addAuditLog({
       action: 'DELETE',
@@ -4634,7 +4884,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       entityId: id,
       summary: `Removed tracked compliance document "${target?.title || id}"`,
     });
-    showToast(`Removed "${target?.title || 'Document'}" from document expiry tracker.`);
+    showToast(`Removed "${target?.title || 'Document'}". Click Undo to restore.`);
   };
 
   // Print modal & Global View Table PDF Export (lazy on-demand report generation)
@@ -5037,14 +5287,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     setSuperAdminPassword(check.normalizedNewPassword);
     try {
-      localStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, check.normalizedNewPassword);
+      serverStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, check.normalizedNewPassword);
       const members = loadInitialTeamMembers();
       const updatedMembers = members.map((m) =>
         m.isRoot || m.role === 'Super Admin'
           ? { ...m, password: check.normalizedNewPassword }
           : m
       );
-      localStorage.setItem(TEAM_MEMBERS_STORAGE_KEY, JSON.stringify(updatedMembers));
+      serverStorage.setItem(TEAM_MEMBERS_STORAGE_KEY, JSON.stringify(updatedMembers));
+      void flushPendingServerWrites(false);
     } catch {
       // Ignore storage error
     }
@@ -5070,11 +5321,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     try {
-      localStorage.setItem(TEAM_MEMBERS_STORAGE_KEY, JSON.stringify(applied.updatedMembers));
+      serverStorage.setItem(TEAM_MEMBERS_STORAGE_KEY, JSON.stringify(applied.updatedMembers));
       if (applied.shouldUpdateSuperAdminPassword) {
         setSuperAdminPassword(check.normalizedPassword);
-        localStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, check.normalizedPassword);
+        serverStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, check.normalizedPassword);
       }
+      void flushPendingServerWrites(false);
     } catch {
       // Ignore storage error
     }
@@ -5095,7 +5347,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetSuperAdminPasswordToDefault = () => {
     setSuperAdminPassword(DEFAULT_SUPER_ADMIN_PASSWORD);
     try {
-      localStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, DEFAULT_SUPER_ADMIN_PASSWORD);
+      serverStorage.setItem(STORAGE_KEYS.SUPER_ADMIN_PASSWORD, DEFAULT_SUPER_ADMIN_PASSWORD);
+      void flushPendingServerWrites(false);
     } catch {
       // Ignore storage error
     }
@@ -5137,24 +5390,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const freshDraft = createInitialPackingDraft(0);
     setPackingDraft(freshDraft);
     try {
-      ensureWipeMigrationFlag(localStorage);
-      localStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.PURCHASES));
-      localStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.PACKINGS));
-      localStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.PAYMENTS));
-      localStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.OTHER_COSTS));
-      localStorage.setItem(STORAGE_KEYS.PURCHASES, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.PACKINGS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.OTHER_COSTS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.PARTNER_DEPOSITS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.PARTNER_WITHDRAWALS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.PROFIT_DISTRIBUTIONS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.PARTNER_NOTIFICATIONS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.BALANCE_INCOMES, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.RECURRING_EXPENSES, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.SUPPLIER_CREDITS, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.MORTALITIES, JSON.stringify([]));
-      localStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(freshDraft));
+      ensureWipeMigrationFlag(serverStorage);
+      serverStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.PURCHASES));
+      serverStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.PACKINGS));
+      serverStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.PAYMENTS));
+      serverStorage.removeItem(getOverflowMarkerKey(STORAGE_KEYS.OTHER_COSTS));
+      serverStorage.setItem(STORAGE_KEYS.PURCHASES, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.PACKINGS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.OTHER_COSTS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.PARTNER_DEPOSITS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.PARTNER_WITHDRAWALS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.PROFIT_DISTRIBUTIONS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.PARTNER_NOTIFICATIONS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.BALANCE_INCOMES, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.RECURRING_EXPENSES, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.SUPPLIER_CREDITS, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.MORTALITIES, JSON.stringify([]));
+      serverStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(freshDraft));
       const keysToClear = [
         'zsb_purchases_v1',
         'zsb_purchases_v2',
@@ -5202,8 +5455,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'zsb_exporter_slip_custom_rows_v2',
         'zsb_exporter_slip_custom_rows_v3',
       ];
-      keysToClear.forEach((k) => localStorage.removeItem(k));
-      indexedStorageDriver.clearAllStores();
+      keysToClear.forEach((k) => serverStorage.removeItem(k));
+      void flushPendingServerWrites(false);
       window.dispatchEvent(new CustomEvent('zsb-clear-all-db'));
     } catch (e) {
       console.error(e);
@@ -5238,7 +5491,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSnapshots((prev) => {
       const updated = appendSnapshotWithRetention(prev, newSnap);
       try {
-        localStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(updated));
+        serverStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(updated));
       } catch (e) {
         console.error(e);
       }
@@ -5271,7 +5524,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextPartnerDeposits = deduplicateRecords(p.partnerDeposits, 'pdep');
       setPartnerDeposits(nextPartnerDeposits);
       try {
-        localStorage.setItem(STORAGE_KEYS.PARTNER_DEPOSITS, JSON.stringify(nextPartnerDeposits));
+        serverStorage.setItem(STORAGE_KEYS.PARTNER_DEPOSITS, JSON.stringify(nextPartnerDeposits));
       } catch (e) {
         console.error(e);
       }
@@ -5280,7 +5533,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextPartnerWithdrawals = deduplicateRecords(p.partnerWithdrawals, 'pwdr');
       setPartnerWithdrawals(nextPartnerWithdrawals);
       try {
-        localStorage.setItem(
+        serverStorage.setItem(
           STORAGE_KEYS.PARTNER_WITHDRAWALS,
           JSON.stringify(nextPartnerWithdrawals)
         );
@@ -5292,7 +5545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextProfitDistributions = deduplicateRecords(p.profitDistributions, 'pdist');
       setProfitDistributions(nextProfitDistributions);
       try {
-        localStorage.setItem(
+        serverStorage.setItem(
           STORAGE_KEYS.PROFIT_DISTRIBUTIONS,
           JSON.stringify(nextProfitDistributions)
         );
@@ -5304,7 +5557,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const nextBalanceIncomes = deduplicateRecords(p.balanceIncomes, 'inc');
       setBalanceIncomes(nextBalanceIncomes);
       try {
-        localStorage.setItem(STORAGE_KEYS.BALANCE_INCOMES, JSON.stringify(nextBalanceIncomes));
+        serverStorage.setItem(STORAGE_KEYS.BALANCE_INCOMES, JSON.stringify(nextBalanceIncomes));
       } catch (e) {
         console.error(e);
       }
@@ -5357,7 +5610,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       { markMutated: true }
     );
     try {
-      localStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(nextDraft));
+      serverStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(nextDraft));
     } catch (e) {
       console.error(e);
     }
@@ -5366,7 +5619,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (p.companyProfile) {
         setCompanyProfile(p.companyProfile);
         try {
-          localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(p.companyProfile));
+          serverStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(p.companyProfile));
         } catch (e) {
           console.error(e);
         }
@@ -5381,12 +5634,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         setDropdownOptions(mergedDropdowns);
         try {
-          localStorage.setItem(STORAGE_KEYS.DROPDOWNS, JSON.stringify(mergedDropdowns));
+          serverStorage.setItem(STORAGE_KEYS.DROPDOWNS, JSON.stringify(mergedDropdowns));
         } catch (e) {
           console.error(e);
         }
       }
     }
+    void flushPendingServerWrites(false);
   };
 
   const restoreSnapshot = (
@@ -5395,7 +5649,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): boolean => {
     const target = snapshots.find((s) => s.id === snapshotId);
     if (!target) {
-      showToast('Snapshot not found in local archive.');
+      showToast('Snapshot not found in server archive.');
       return false;
     }
 
@@ -5431,13 +5685,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSnapshots((prev) => {
           const updated = prev.filter((s) => s.id !== snapshotId);
           try {
-            localStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(updated));
+            serverStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(updated));
           } catch (e) {
             console.error(e);
           }
           return updated;
         });
-        showToast('Super Admin verified: Snapshot removed from local archive.');
+        showToast('Super Admin verified: Snapshot removed from server archive.');
       }
     );
   };
@@ -5456,7 +5710,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (result.deletedCount > 0) {
         setSnapshots(result.retainedSnapshots);
         try {
-          localStorage.setItem(
+          serverStorage.setItem(
             STORAGE_KEYS.SNAPSHOTS,
             JSON.stringify(result.retainedSnapshots)
           );
@@ -5524,7 +5778,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSnapshots((prev) => {
       const updated = appendSnapshotWithRetention(prev, importedSnap);
       try {
-        localStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(updated));
+        serverStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(updated));
       } catch (e) {
         console.error(e);
       }
@@ -5538,7 +5792,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     } else {
       showToast(
-        `Imported snapshot "${importedSnap.label}" (${importedSnap.recordCounts.totalRecords} records) to local archive.`
+        `Imported snapshot "${importedSnap.label}" (${importedSnap.recordCounts.totalRecords} records) to server archive.`
       );
     }
 
@@ -5557,6 +5811,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Automatically create a safety snapshot before clearing any non-empty records
     const currentTotal =
       purchases.length + packings.length + payments.length + otherCosts.length;
+    captureLedgerUndoCheckpoint(`Clear Database (${scope.toUpperCase()})`);
     if (currentTotal > 0) {
       createSnapshot(
         `Auto Safety Snapshot (Before Clear ${scope.toUpperCase()})`,
@@ -5565,7 +5820,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
 
-    const storage = typeof window !== 'undefined' ? window.localStorage : null;
+    const storage = typeof window !== 'undefined' ? serverStorage : null;
     if (scope === 'purchase') {
       mutatedCollectionsRef.current.purchases = true;
       purchasesRef.current = [];
@@ -5594,7 +5849,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveToIndexedDb: (store, recs) => indexedStorageDriver.saveCollection(store, recs),
       });
       try {
-        localStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(freshDraft));
+        serverStorage.setItem(STORAGE_KEYS.PACKING_DRAFT, JSON.stringify(freshDraft));
       } catch (e) {
         console.error(e);
       }
@@ -5820,10 +6075,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const verifySupplierPortalLogin = useCallback(
-    async (supplierName: string, password: string): Promise<SupplierPortalAuthResult> => {
-      return authenticateSupplierPortal(supplierName, password, supplierPortalCredentials);
+    async (
+      supplierName: string,
+      password: string
+    ): Promise<
+      SupplierPortalAuthResult & {
+        scopedData?: {
+          purchases: PurchaseRecord[];
+          payments: PaymentRecord[];
+          supplierCredits: SupplierCreditRecord[];
+          companyProfile?: Partial<CompanyProfile>;
+        };
+      }
+    > => {
+      const res = await loginSupplierOnServer(supplierName, password);
+      if (!res.valid || !res.session) {
+        return {
+          valid: false,
+          error: res.error || 'Invalid supplier name or password.',
+        };
+      }
+      return {
+        valid: true,
+        session: res.session,
+        scopedData: {
+          purchases: Array.isArray(res.purchases) ? res.purchases : [],
+          payments: Array.isArray(res.payments) ? res.payments : [],
+          supplierCredits: Array.isArray(res.supplierCredits) ? res.supplierCredits : [],
+          companyProfile: res.companyProfile,
+        },
+      };
     },
-    [supplierPortalCredentials]
+    []
   );
 
   const contextValue = useMemo<AppContextType>(
@@ -5831,6 +6114,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isAuthenticated,
       currentUser,
       login,
+      signup,
       logout,
       auditLogs,
       addAuditLog,
@@ -5982,6 +6266,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isLiveSyncEnabled,
       toggleLiveSync,
       showToast,
+      canUndo: undoRedoSummary.canUndo,
+      canRedo: undoRedoSummary.canRedo,
+      undoCount: undoRedoSummary.undoCount,
+      redoCount: undoRedoSummary.redoCount,
+      nextUndoLabel: undoRedoSummary.nextUndoLabel,
+      nextRedoLabel: undoRedoSummary.nextRedoLabel,
+      undoLastAction,
+      redoLastAction,
+      registerUndoableAction,
       focusedShipmentInvoice,
       openShipmentDetails,
       clearFocusedShipment,
@@ -6036,6 +6329,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       snapshots,
       snapshotModalOpen,
       isLiveSyncEnabled,
+      undoRedoSummary,
+      undoLastAction,
+      redoLastAction,
+      registerUndoableAction,
       focusedShipmentInvoice,
       offlineSyncQueue,
       isFlushingOfflineQueue,

@@ -127,6 +127,27 @@ describe('smartDataSync utility', () => {
     assert.equal(analysis.purchaseReconciliations['pur-test-2'].status, 'BALANCE_MISMATCH');
     assert.equal(analysis.paymentReconciliations['pay-test-orphan'].status, 'UNLINKED_VOUCHER');
 
+    // Verify structured discrepancies list pinpoints every voucher and sums cleanly to totalDiscrepancyAmount
+    assert.equal(analysis.discrepancies.length, 3);
+    const amountDisc = analysis.discrepancies.find((d) => d.purchaseInvoice === 'INV-2026-9001');
+    assert.ok(amountDisc);
+    assert.equal(amountDisc.issueType, 'AMOUNT_MISMATCH');
+    assert.deepEqual(amountDisc.paymentInvoices, ['PAY-2026-9001']);
+    assert.equal(amountDisc.varianceAmount, 25000);
+
+    const balanceDisc = analysis.discrepancies.find((d) => d.purchaseInvoice === 'INV-2026-9002');
+    assert.ok(balanceDisc);
+    assert.equal(balanceDisc.issueType, 'BALANCE_MISMATCH');
+    assert.equal(balanceDisc.varianceAmount, 15000);
+
+    const unlinkedDisc = analysis.discrepancies.find((d) => d.paymentInvoices.includes('PAY-2026-9999'));
+    assert.ok(unlinkedDisc);
+    assert.equal(unlinkedDisc.issueType, 'UNLINKED_VOUCHER');
+    assert.equal(unlinkedDisc.varianceAmount, 45000);
+
+    const summedVariance = analysis.discrepancies.reduce((sum, d) => sum + d.varianceAmount, 0);
+    assert.equal(summedVariance, analysis.summary.totalDiscrepancyAmount);
+
     // Reconcile all
     const plan = buildSmartSyncReconciliationPlan(samplePurchases, samplePayments);
     const updatedPurchasesMap = new Map(

@@ -1,3 +1,5 @@
+import { serverStorage } from './serverStorage.ts';
+
 export type InvoiceAttachmentModule = 'purchase' | 'packing' | 'payment';
 
 export type AttachmentProofCategory =
@@ -66,7 +68,7 @@ export function validateAttachmentUpload(
 export function loadAllInvoiceAttachments(): InvoiceAttachmentRecord[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(INVOICE_ATTACHMENTS_STORAGE_KEY);
+    const raw = serverStorage.getItem(INVOICE_ATTACHMENTS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -78,7 +80,7 @@ export function loadAllInvoiceAttachments(): InvoiceAttachmentRecord[] {
 export function saveAllInvoiceAttachments(records: InvoiceAttachmentRecord[]): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    localStorage.setItem(INVOICE_ATTACHMENTS_STORAGE_KEY, JSON.stringify(records));
+    serverStorage.setItem(INVOICE_ATTACHMENTS_STORAGE_KEY, JSON.stringify(records));
     return true;
   } catch {
     return false;

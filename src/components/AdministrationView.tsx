@@ -20,9 +20,14 @@ import {
   registerNewAdmin,
 } from '../utils/administration.ts';
 import {
-  verifySuperAdminPassword,
   DEFAULT_SUPER_ADMIN_PASSWORD,
 } from '../utils/superAdminAuth.ts';
+import {
+  getServerSuperAdminVerified,
+  lockSuperAdminOnServer,
+  serverStorage,
+  verifySuperAdminOnServer,
+} from '../utils/serverStorage.ts';
 import {
   filterAuditLogs,
   calculateAuditLogStats,
@@ -100,15 +105,10 @@ export const AdministrationView: React.FC = () => {
     requestSuperAdminSingleDelete,
   } = useApp();
 
-  // Super Admin session gate state
-  const [isSuperAdminVerified, setIsSuperAdminVerified] = useState<boolean>(() => {
-    try {
-      const saved = sessionStorage.getItem(SUPER_ADMIN_SESSION_STORAGE_KEY);
-      return saved === 'verified';
-    } catch {
-      return false;
-    }
-  });
+  // Super Admin session gate state (server-managed)
+  const [isSuperAdminVerified, setIsSuperAdminVerified] = useState<boolean>(() =>
+    getServerSuperAdminVerified()
+  );
 
   const [passwordInput, setPasswordInput] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -117,16 +117,16 @@ export const AdministrationView: React.FC = () => {
   // Active sub-tab in Administration
   const [activeAdminTab, setActiveAdminTab] = useState<AdminTab>('account');
 
-  // Team Members state with local persistence
+  // Team Members state with server persistence
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() =>
     loadInitialTeamMembers()
   );
 
   useEffect(() => {
     try {
-      localStorage.setItem(TEAM_MEMBERS_STORAGE_KEY, JSON.stringify(teamMembers));
+      serverStorage.setItem(TEAM_MEMBERS_STORAGE_KEY, JSON.stringify(teamMembers));
     } catch {
-      // Ignore quota errors
+      // Ignore storage errors
     }
   }, [teamMembers]);
 
@@ -188,10 +188,10 @@ export const AdministrationView: React.FC = () => {
 
   const authInputRef = useRef<HTMLInputElement>(null);
 
-  // Unlock Super Admin session
-  const handleVerifySuperAdmin = (e: React.FormEvent) => {
+  // Unlock Super Admin session (verified and stored on server)
+  const handleVerifySuperAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = verifySuperAdminPassword(passwordInput, superAdminPassword);
+    const result = await verifySuperAdminOnServer(passwordInput);
     if (!result.valid) {
       setAuthError(result.error || 'Access Denied: Invalid Super Admin password.');
       authInputRef.current?.focus();
@@ -200,22 +200,13 @@ export const AdministrationView: React.FC = () => {
     setAuthError(null);
     setPasswordInput('');
     setIsSuperAdminVerified(true);
-    try {
-      sessionStorage.setItem(SUPER_ADMIN_SESSION_STORAGE_KEY, 'verified');
-    } catch {
-      // Ignore
-    }
     showToast('Super Admin verified: Access granted to Accounts & Administration.');
   };
 
   // Lock Super Admin session
-  const handleLockSession = () => {
+  const handleLockSession = async () => {
     setIsSuperAdminVerified(false);
-    try {
-      sessionStorage.removeItem(SUPER_ADMIN_SESSION_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+    await lockSuperAdminOnServer();
     showToast('Administration session locked.');
   };
 

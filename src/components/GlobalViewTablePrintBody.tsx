@@ -4,16 +4,59 @@ import { GlobalViewTableReport } from '../utils/globalViewPdfExport.ts';
 import { formatDate, formatRMB } from '../utils/calculations.ts';
 import { resolveCompanyLogoSrc } from '../utils/pdfGenerator.ts';
 import { COMPANY_LOGO_URL } from '../context/initialData.ts';
+import {
+  PageBreakMap,
+  computeCollectionPageNumbers,
+  countActivePageBreaks,
+  hasPageBreakBefore,
+} from '../utils/printPageBreaks.ts';
+import {
+  PrintPageBreakDivider,
+  PrintPageBreakToolbarButton,
+} from './PrintPageBreakControls.tsx';
 
 interface GlobalViewTablePrintBodyProps {
   report: GlobalViewTableReport;
+  pageBreaks?: PageBreakMap;
+  isCustomizingPageBreaks?: boolean;
+  onToggleCustomizePageBreaks?: () => void;
+  onToggleSectionPageBreak?: (sectionKey: string) => void;
+  onSetAllSectionPageBreaks?: (enabled: boolean) => void;
 }
 
 export const GlobalViewTablePrintBody: React.FC<GlobalViewTablePrintBodyProps> = ({
   report,
+  pageBreaks,
+  isCustomizingPageBreaks = false,
+  onToggleCustomizePageBreaks,
+  onToggleSectionPageBreak,
+  onSetAllSectionPageBreaks,
 }) => {
+  const isMultiSection = report.sections.length > 1;
+  const sectionKeys = report.sections.map((section, idx) => section.id || `section-${idx}`);
+  const resolvedBreaks = pageBreaks || {};
+  const pageNumbers = computeCollectionPageNumbers(sectionKeys, resolvedBreaks);
+  const activeBreaks = countActivePageBreaks(sectionKeys, resolvedBreaks);
+  const estimatedPages = pageNumbers.length > 0 ? pageNumbers[pageNumbers.length - 1] : 1;
+  const showInteractiveBreakControls =
+    isMultiSection &&
+    Boolean(onToggleCustomizePageBreaks) &&
+    Boolean(onToggleSectionPageBreak) &&
+    Boolean(onSetAllSectionPageBreaks);
+
   return (
     <div className="space-y-5">
+      {showInteractiveBreakControls && (
+        <PrintPageBreakToolbarButton
+          totalItems={report.sections.length}
+          activeBreaks={activeBreaks}
+          estimatedPages={estimatedPages}
+          isCustomizing={isCustomizingPageBreaks}
+          onToggleCustomize={onToggleCustomizePageBreaks!}
+          onSetAllBreaks={onSetAllSectionPageBreaks!}
+        />
+      )}
+
       {/* Metadata Summary Grid */}
       {report.metadataGrid && report.metadataGrid.length > 0 && (
         <div
@@ -36,20 +79,36 @@ export const GlobalViewTablePrintBody: React.FC<GlobalViewTablePrintBodyProps> =
       )}
 
       {/* Table Sections */}
-      {report.sections.map((section) => {
+      {report.sections.map((section, idx) => {
+        const sectionKey = sectionKeys[idx];
+        const breakBefore = hasPageBreakBefore(sectionKeys, resolvedBreaks, idx);
         const isDenseTable = section.columns.length >= 10;
         const cellPadding = isDenseTable
           ? 'px-1 py-1.5 whitespace-normal break-words align-middle'
           : 'p-1.5';
         return (
-        <div key={section.id} className="space-y-2">
+        <React.Fragment key={section.id}>
+          {showInteractiveBreakControls && idx > 0 && (
+            <PrintPageBreakDivider
+              index={idx}
+              hasBreak={breakBefore}
+              pageNumber={pageNumbers[idx] ?? idx + 1}
+              isCustomizing={isCustomizingPageBreaks}
+              onToggle={() => onToggleSectionPageBreak!(sectionKey)}
+            />
+          )}
           <div
-            style={{ backgroundColor: '#f1f5f9', borderColor: '#cbd5e1' }}
-            className="px-3 py-1.5 rounded border flex items-center justify-between gap-2"
+            data-print-collection-item={isMultiSection ? 'true' : undefined}
+            data-print-page-break={isMultiSection && idx > 0 ? (breakBefore ? 'before' : 'none') : undefined}
+            className={isMultiSection ? 'space-y-2 zsb-print-section' : 'space-y-2'}
           >
-            <span className="font-black text-xs uppercase tracking-wide text-slate-900">
-              {section.title}
-            </span>
+            <div
+              style={{ backgroundColor: '#f1f5f9', borderColor: '#cbd5e1' }}
+              className="px-3 py-1.5 rounded border flex items-center justify-between gap-2"
+            >
+              <span className="font-black text-xs uppercase tracking-wide text-slate-900">
+                {section.title}
+              </span>
             {section.subtitle && (
               <span className="font-mono text-[10px] font-semibold text-slate-600 text-right">
                 {section.subtitle}
@@ -171,7 +230,8 @@ export const GlobalViewTablePrintBody: React.FC<GlobalViewTablePrintBodyProps> =
               </tfoot>
             )}
           </table>
-        </div>
+          </div>
+        </React.Fragment>
         );
       })}
     </div>

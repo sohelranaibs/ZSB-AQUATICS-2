@@ -233,142 +233,24 @@ export function queryIndexedRecords<T extends { id: string }>(
 }
 
 /**
- * Asynchronous IndexedDB Storage Driver with fallback for browser persistence
+ * Server-only storage stub preserving the IndexedDBStorageDriver API contract
+ * without opening or writing to browser IndexedDB. All persistence flows exclusively
+ * through the Express server store via serverStorage.
  */
 export class IndexedDBStorageDriver {
-  private dbPromise: Promise<IDBDatabase | null> | null = null;
-
-  constructor() {
-    if (typeof window !== 'undefined' && 'indexedDB' in window) {
-      this.dbPromise = this.initDB();
-    }
-  }
-
-  private initDB(): Promise<IDBDatabase | null> {
-    return new Promise((resolve) => {
-      try {
-        if (typeof window === 'undefined' || !window.indexedDB) {
-          resolve(null);
-          return;
-        }
-
-        const request = window.indexedDB.open(INDEXED_DB_NAME, INDEXED_DB_VERSION);
-
-        request.onupgradeneeded = (event) => {
-          const db = (event.target as IDBOpenDBRequest).result;
-
-          if (!db.objectStoreNames.contains(DB_STORE_NAMES.PURCHASES)) {
-            const store = db.createObjectStore(DB_STORE_NAMES.PURCHASES, { keyPath: 'id' });
-            store.createIndex('invoiceNumber', 'invoiceNumber', { unique: false });
-            store.createIndex('date', 'date', { unique: false });
-            store.createIndex('description', 'description', { unique: false });
-          }
-
-          if (!db.objectStoreNames.contains(DB_STORE_NAMES.PACKINGS)) {
-            const store = db.createObjectStore(DB_STORE_NAMES.PACKINGS, { keyPath: 'id' });
-            store.createIndex('invoiceNumber', 'invoiceNumber', { unique: false });
-            store.createIndex('packingDate', 'packingDate', { unique: false });
-            store.createIndex('shippingMark', 'shippingMark', { unique: false });
-          }
-
-          if (!db.objectStoreNames.contains(DB_STORE_NAMES.PAYMENTS)) {
-            const store = db.createObjectStore(DB_STORE_NAMES.PAYMENTS, { keyPath: 'id' });
-            store.createIndex('invoiceNumber', 'invoiceNumber', { unique: false });
-            store.createIndex('date', 'date', { unique: false });
-            store.createIndex('description', 'description', { unique: false });
-          }
-
-          if (!db.objectStoreNames.contains(DB_STORE_NAMES.OTHER_COSTS)) {
-            const store = db.createObjectStore(DB_STORE_NAMES.OTHER_COSTS, { keyPath: 'id' });
-            store.createIndex('date', 'date', { unique: false });
-            store.createIndex('category', 'category', { unique: false });
-          }
-        };
-
-        request.onsuccess = (event) => {
-          resolve((event.target as IDBOpenDBRequest).result);
-        };
-
-        request.onerror = () => {
-          resolve(null);
-        };
-      } catch {
-        resolve(null);
-      }
-    });
-  }
-
   public async saveCollection<T extends { id: string }>(
-    storeName: DbStoreName,
-    records: T[]
+    _storeName: DbStoreName,
+    _records: T[]
   ): Promise<boolean> {
-    try {
-      if (!this.dbPromise) return false;
-      const db = await this.dbPromise;
-      if (!db) return false;
-
-      return new Promise((resolve) => {
-        const tx = db.transaction(storeName, 'readwrite');
-        const store = tx.objectStore(storeName);
-        store.clear();
-
-        for (const rec of records) {
-          store.put(rec);
-        }
-
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-      });
-    } catch {
-      return false;
-    }
+    return true;
   }
 
-  public async loadCollection<T>(storeName: DbStoreName): Promise<T[] | null> {
-    try {
-      if (!this.dbPromise) return null;
-      const db = await this.dbPromise;
-      if (!db) return null;
-
-      return new Promise((resolve) => {
-        const tx = db.transaction(storeName, 'readonly');
-        const store = tx.objectStore(storeName);
-        const req = store.getAll();
-
-        req.onsuccess = () => resolve(req.result as T[]);
-        req.onerror = () => resolve(null);
-      });
-    } catch {
-      return null;
-    }
+  public async loadCollection<T>(_storeName: DbStoreName): Promise<T[] | null> {
+    return null;
   }
 
   public async clearAllStores(): Promise<boolean> {
-    try {
-      if (!this.dbPromise) return false;
-      const db = await this.dbPromise;
-      if (!db) return false;
-
-      const storeNames = [
-        DB_STORE_NAMES.PURCHASES,
-        DB_STORE_NAMES.PACKINGS,
-        DB_STORE_NAMES.PAYMENTS,
-        DB_STORE_NAMES.OTHER_COSTS,
-      ].filter((name) => db.objectStoreNames.contains(name));
-
-      if (storeNames.length === 0) return true;
-
-      return new Promise((resolve) => {
-        const tx = db.transaction(storeNames, 'readwrite');
-        for (const name of storeNames) {
-          tx.objectStore(name).clear();
-        }
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-      });
-    } catch {
-      return false;
-    }
+    return true;
   }
 }
 

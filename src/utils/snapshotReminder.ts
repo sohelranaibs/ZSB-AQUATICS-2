@@ -1,3 +1,5 @@
+import { serverStorage } from './serverStorage.ts';
+
 export const SNAPSHOT_REMINDER_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours of active usage
 export const SNAPSHOT_REMINDER_SNOOZE_MS = 2 * 60 * 60 * 1000; // 2 hours snooze
 export const SNAPSHOT_REMINDER_MAX_TICK_DELTA_MS = 5 * 60 * 1000; // Cap single tick at 5 min to ignore sleep/idle gaps
@@ -18,12 +20,7 @@ export interface SnapshotReminderState {
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function getDefaultStorage(): StorageLike | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+  return serverStorage;
 }
 
 export function normalizeReminderUserKey(userKey?: string | null): string {

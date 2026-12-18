@@ -27,10 +27,13 @@ import {
   Search,
   SlidersHorizontal,
   X,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import { GlobalSearchBar } from './GlobalSearchBar.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { HeaderOfflineAlert } from './HeaderOfflineAlert.tsx';
+import { ExporterDueNotificationBell } from './ExporterDueNotificationBell.tsx';
 import { DisplayMode, ZOOM_PRESETS } from '../utils/displayViewport.ts';
 import { buildWorkbookSheets } from './ThemeSidebarNav.tsx';
 
@@ -373,6 +376,14 @@ export const ExcelHeaderRibbon: React.FC<ExcelHeaderRibbonProps> = React.memo(({
     isFlushingOfflineQueue,
     startPrintAllActiveSheets,
     printAllSequence,
+    canUndo,
+    canRedo,
+    undoCount,
+    redoCount,
+    nextUndoLabel,
+    nextRedoLabel,
+    undoLastAction,
+    redoLastAction,
   } = useApp();
 
   const totalRecordsCount = computeTotalPersistedRecords({
@@ -490,6 +501,45 @@ export const ExcelHeaderRibbon: React.FC<ExcelHeaderRibbonProps> = React.memo(({
           <button
             type="button"
             data-mobile-chrome-btn="true"
+            data-testid="mobile-undo-btn"
+            disabled={!canUndo}
+            onClick={() => undoLastAction()}
+            aria-label={nextUndoLabel ? `Undo: ${nextUndoLabel}` : 'Undo last action'}
+            title={nextUndoLabel ? `Undo (Ctrl+Z): ${nextUndoLabel}` : 'Nothing to undo (Ctrl+Z)'}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              canUndo
+                ? 'text-amber-300 hover:bg-white/10 active:bg-white/15 cursor-pointer'
+                : 'text-slate-500 opacity-50 cursor-not-allowed'
+            }`}
+          >
+            <Undo2 className="w-4 h-4" />
+            {undoCount > 0 && (
+              <span className="absolute top-1 right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-400 text-slate-950 font-mono text-[9px] font-black leading-none inline-flex items-center justify-center">
+                {undoCount > 9 ? '9+' : undoCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-mobile-chrome-btn="true"
+            data-testid="mobile-redo-btn"
+            disabled={!canRedo}
+            onClick={() => redoLastAction()}
+            aria-label={nextRedoLabel ? `Redo: ${nextRedoLabel}` : 'Redo last undone action'}
+            title={nextRedoLabel ? `Redo (Ctrl+Y): ${nextRedoLabel}` : 'Nothing to redo (Ctrl+Y)'}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              canRedo
+                ? 'text-sky-300 hover:bg-white/10 active:bg-white/15 cursor-pointer'
+                : 'text-slate-500 opacity-50 cursor-not-allowed'
+            }`}
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            data-mobile-chrome-btn="true"
             data-testid="mobile-search-toggle-btn"
             aria-expanded={isMobileSearchOpen}
             aria-label={isMobileSearchOpen ? 'Close Global Search' : 'Open Global Search'}
@@ -532,6 +582,8 @@ export const ExcelHeaderRibbon: React.FC<ExcelHeaderRibbonProps> = React.memo(({
               />
             )}
           </button>
+
+          <ExporterDueNotificationBell compact />
 
           <HeaderOfflineAlert
             compact
@@ -689,8 +741,8 @@ export const ExcelHeaderRibbon: React.FC<ExcelHeaderRibbonProps> = React.memo(({
       {/* Top Control Header Bar (Desktop >= md: Left Sidebar Toggle + Search | Right Sync + Snapshots + User + Offline Alert) */}
       {!isFullScreen && (
       <div className="hidden md:flex bg-[#273E56] px-3 sm:px-4 py-2 flex-wrap xl:flex-nowrap items-center justify-between gap-2 sm:gap-2.5">
-        {/* Left: Sidebar Toggle + Global Cross-Database Search Bar */}
-        <div className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-[140px] max-w-xs 2xl:max-w-sm">
+        {/* Left: Sidebar Toggle + Undo/Redo Quick Controls + Global Cross-Database Search Bar */}
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-1 min-w-[200px] max-w-md 2xl:max-w-lg">
           {onToggleSidebar && (
             <button
               type="button"
@@ -702,6 +754,76 @@ export const ExcelHeaderRibbon: React.FC<ExcelHeaderRibbonProps> = React.memo(({
               <PanelLeft className="w-4 h-4" />
             </button>
           )}
+
+          {/* Global Undo & Redo Controls */}
+          <div
+            role="group"
+            aria-label="Undo and Redo controls"
+            className="inline-flex items-center rounded-lg border border-white/15 bg-[#1F3349] p-0.5 shrink-0"
+          >
+            <button
+              type="button"
+              data-mobile-chrome-btn="true"
+              data-testid="ribbon-undo-btn"
+              disabled={!canUndo}
+              onClick={() => undoLastAction()}
+              aria-label={nextUndoLabel ? `Undo: ${nextUndoLabel}` : 'Undo last action'}
+              title={
+                nextUndoLabel
+                  ? `Undo (Ctrl+Z): ${nextUndoLabel}`
+                  : 'Undo last delete or edit (Ctrl+Z)'
+              }
+              className={`inline-flex items-center gap-1 px-2 h-7 rounded-md text-[11px] font-bold transition whitespace-nowrap ${
+                canUndo
+                  ? 'bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 cursor-pointer'
+                  : 'text-slate-400 opacity-50 cursor-not-allowed'
+              }`}
+            >
+              <Undo2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">Undo</span>
+              {undoCount > 0 && (
+                <span
+                  data-testid="ribbon-undo-count"
+                  className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-mono text-[9.5px] font-black leading-tight"
+                >
+                  {undoCount}
+                </span>
+              )}
+            </button>
+
+            <div className="w-px h-4 bg-white/15 mx-0.5 shrink-0" aria-hidden="true" />
+
+            <button
+              type="button"
+              data-mobile-chrome-btn="true"
+              data-testid="ribbon-redo-btn"
+              disabled={!canRedo}
+              onClick={() => redoLastAction()}
+              aria-label={nextRedoLabel ? `Redo: ${nextRedoLabel}` : 'Redo last undone action'}
+              title={
+                nextRedoLabel
+                  ? `Redo (Ctrl+Y): ${nextRedoLabel}`
+                  : 'Redo last undone action (Ctrl+Y / Ctrl+Shift+Z)'
+              }
+              className={`inline-flex items-center gap-1 px-2 h-7 rounded-md text-[11px] font-bold transition whitespace-nowrap ${
+                canRedo
+                  ? 'bg-sky-400/20 hover:bg-sky-400/30 text-sky-200 cursor-pointer'
+                  : 'text-slate-400 opacity-50 cursor-not-allowed'
+              }`}
+            >
+              <Redo2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">Redo</span>
+              {redoCount > 0 && (
+                <span
+                  data-testid="ribbon-redo-count"
+                  className="px-1 py-0.2 rounded bg-sky-300 text-slate-950 font-mono text-[9.5px] font-black leading-tight"
+                >
+                  {redoCount}
+                </span>
+              )}
+            </button>
+          </div>
+
           <div className="flex-1 min-w-0">
             <GlobalSearchBar />
           </div>
@@ -755,6 +877,9 @@ export const ExcelHeaderRibbon: React.FC<ExcelHeaderRibbonProps> = React.memo(({
             <Archive className="w-3.5 h-3.5 text-white" />
             <span>Snapshots ({snapshots.length})</span>
           </button>
+
+          {/* Exporter Due Payment Notification Bell & Dropdown */}
+          <ExporterDueNotificationBell />
 
           {/* Top-Right Active User Profile Lockup */}
           {currentUser && (
@@ -810,45 +935,6 @@ export const ExcelHeaderRibbon: React.FC<ExcelHeaderRibbonProps> = React.memo(({
           data-testid="display-viewport-toolbar"
           className="flex items-center flex-nowrap gap-2 sm:gap-2.5 shrink-0 w-full md:w-auto justify-between md:justify-end ml-auto"
         >
-          {/* Smart Mobile Adjust vs Desktop View Mode Switcher */}
-          <div
-            role="group"
-            aria-label="Display Viewport Mode"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#273E56] px-1.5 py-1"
-          >
-            <button
-              type="button"
-              data-testid="display-mode-smart-mobile-btn"
-              onClick={() => onChangeDisplayMode?.('smart_mobile')}
-              aria-pressed={displayMode === 'smart_mobile'}
-              title="Smart Mobile Display Adjust: Automatically optimizes layout, table scrolling, and responsive touch controls for mobile & tablet screens"
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                displayMode === 'smart_mobile'
-                  ? 'bg-white text-[#1F3349] shadow-2xs'
-                  : 'text-slate-200 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5 shrink-0" />
-              <span>Smart Mobile</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="display-mode-desktop-btn"
-              onClick={() => onChangeDisplayMode?.('desktop_full')}
-              aria-pressed={displayMode === 'desktop_full'}
-              title="Show Desktop View (1440px Full Workbook Sheet): Renders the complete desktop spreadsheet layout scaled to fit any screen"
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                displayMode === 'desktop_full'
-                  ? 'bg-white text-[#1F3349] shadow-2xs'
-                  : 'text-slate-200 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Monitor className="w-3.5 h-3.5 shrink-0" />
-              <span>Desktop View</span>
-            </button>
-          </div>
-
           {/* Zoom Out / Zoom Percentage / Zoom In Controls */}
           <div
             role="group"

@@ -1,3 +1,5 @@
+import { serverStorage } from './serverStorage.ts';
+
 export type DisplayMode = 'smart_mobile' | 'desktop_full';
 
 export const MIN_ZOOM_PERCENT = 40;
@@ -303,11 +305,8 @@ export function loadDisplayPreferences(): DisplayPreferences {
     zoomPercent: DEFAULT_ZOOM_PERCENT,
     smartMobileCompactHeader: true,
   };
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return fallback;
-  }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = serverStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<DisplayPreferences>;
     return {
@@ -329,11 +328,8 @@ export function loadDisplayPreferences(): DisplayPreferences {
 }
 
 export function saveDisplayPreferences(prefs: DisplayPreferences): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return;
-  }
   try {
-    window.localStorage.setItem(
+    serverStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         displayMode: prefs.displayMode,
@@ -342,7 +338,7 @@ export function saveDisplayPreferences(prefs: DisplayPreferences): void {
       })
     );
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage errors
   }
 }
 

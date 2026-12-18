@@ -33,6 +33,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { useSnapshotReminder } from '../hooks/useSnapshotReminder.ts';
+import { serverStorage } from '../utils/serverStorage.ts';
 
 const AUTO_CLEANUP_STORAGE_KEY = 'zsb_snapshot_auto_cleanup_v1';
 
@@ -74,7 +75,7 @@ export const DatabaseSnapshotModal: React.FC = () => {
 
   const [autoCleanupEnabled, setAutoCleanupEnabled] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem(AUTO_CLEANUP_STORAGE_KEY);
+      const saved = serverStorage.getItem(AUTO_CLEANUP_STORAGE_KEY);
       return saved === null ? true : saved === 'true';
     } catch {
       return true;
@@ -123,7 +124,7 @@ export const DatabaseSnapshotModal: React.FC = () => {
   const handleToggleAutoCleanup = (checked: boolean) => {
     setAutoCleanupEnabled(checked);
     try {
-      localStorage.setItem(AUTO_CLEANUP_STORAGE_KEY, String(checked));
+      serverStorage.setItem(AUTO_CLEANUP_STORAGE_KEY, String(checked));
     } catch {
       // ignore storage errors
     }

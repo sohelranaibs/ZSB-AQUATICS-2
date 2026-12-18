@@ -1,3 +1,5 @@
+import { serverStorage } from './serverStorage.ts';
+
 export const PRINT_COLUMN_VISIBILITY_STORAGE_KEY =
   'zsb_aquatics_print_hidden_columns_v1';
 
@@ -18,12 +20,7 @@ export interface PrintColumnDescriptor {
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function getDefaultStorage(): StorageLike | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+  return serverStorage;
 }
 
 const DEBUG_COLUMN_PATTERN =

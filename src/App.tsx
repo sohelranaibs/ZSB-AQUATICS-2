@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { AppProvider, useApp } from './context/AppContext.tsx';
+import { subscribeServerAuthChange } from './utils/serverStorage.ts';
 import { useToastMessage } from './context/VolatileFeedbackStore.ts';
 import { ExcelHeaderRibbon } from './components/ExcelHeaderRibbon.tsx';
 import { ThemeSidebarNav, buildWorkbookSheets } from './components/ThemeSidebarNav.tsx';
@@ -52,6 +53,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MoveHorizontal,
+  Undo2,
 } from 'lucide-react';
 import {
   DisplayMode,
@@ -85,16 +87,36 @@ import {
 
 const GlobalToastBanner: React.FC = React.memo(() => {
   const toastMessage = useToastMessage();
+  const { canUndo, undoLastAction } = useApp();
   if (!toastMessage) return null;
+
+  const isUndoableToast =
+    canUndo &&
+    !toastMessage.startsWith('Undone:') &&
+    /deleted|removed|cleared|undo to restore/i.test(toastMessage);
+
   return (
     <div
       role="status"
       aria-live="polite"
       data-testid="global-toast-banner"
-      className="fixed bottom-20 inset-x-3 sm:inset-x-auto md:bottom-4 sm:right-4 z-[70] bg-[#273E56] text-white px-4 py-3 rounded-xl shadow-lg border border-[#1D6CE0] flex items-center space-x-2.5 text-xs font-semibold transition-all duration-150 print:hidden sm:max-w-md"
+      className="fixed bottom-20 inset-x-3 sm:inset-x-auto md:bottom-4 sm:right-4 z-[70] bg-[#273E56] text-white px-4 py-3 rounded-xl shadow-lg border border-[#1D6CE0] flex items-center justify-between gap-3 text-xs font-semibold transition-all duration-150 print:hidden sm:max-w-md"
     >
-      <CheckCircle2 className="w-4 h-4 text-[#00B14F] shrink-0" />
-      <span className="leading-snug">{toastMessage}</span>
+      <div className="flex items-center space-x-2.5 min-w-0">
+        <CheckCircle2 className="w-4 h-4 text-[#00B14F] shrink-0" />
+        <span className="leading-snug">{toastMessage}</span>
+      </div>
+      {isUndoableToast && (
+        <button
+          type="button"
+          data-testid="toast-quick-undo-btn"
+          onClick={() => undoLastAction()}
+          className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] inline-flex items-center gap-1 shrink-0 transition cursor-pointer shadow-xs"
+        >
+          <Undo2 className="w-3 h-3 shrink-0" />
+          <span>Undo</span>
+        </button>
+      )}
     </div>
   );
 });
@@ -129,6 +151,8 @@ const MainContent: React.FC = () => {
     currentUser,
     offlineSyncQueue,
     isFlushingOfflineQueue,
+    undoLastAction,
+    redoLastAction,
   } = useApp();
 
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
@@ -460,6 +484,14 @@ const MainContent: React.FC = () => {
           }
           return;
         }
+        case 'UNDO_LAST_ACTION': {
+          undoLastAction();
+          return;
+        }
+        case 'REDO_LAST_ACTION': {
+          redoLastAction();
+          return;
+        }
       }
     },
     [
@@ -489,6 +521,8 @@ const MainContent: React.FC = () => {
       pendingSingleDelete,
       cancelSingleDelete,
       triggerManualSync,
+      undoLastAction,
+      redoLastAction,
       workbookSheets,
     ]
   );
@@ -1205,6 +1239,14 @@ const AuthGate: React.FC = () => {
 };
 
 export default function App() {
+  const [authEpoch, setAuthEpoch] = useState<number>(0);
+
+  useEffect(() => {
+    return subscribeServerAuthChange(() => {
+      setAuthEpoch((prev) => prev + 1);
+    });
+  }, []);
+
   useEffect(() => {
     return runWhenDocumentReady(() => {
       const initialPrefs = loadDisplayPreferences();
@@ -1227,7 +1269,7 @@ export default function App() {
   }, []);
 
   return (
-    <AppProvider>
+    <AppProvider key={authEpoch}>
       <AuthGate />
     </AppProvider>
   );

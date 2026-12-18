@@ -437,6 +437,7 @@ export const PurchaseFormView: React.FC = () => {
     setActiveTab,
     showToast,
     requestSuperAdminSingleDelete,
+    registerUndoableAction,
   } = useApp();
 
   const purchaseColOrder = useTableColumnOrder(
@@ -604,15 +605,15 @@ export const PurchaseFormView: React.FC = () => {
     [purchases]
   );
 
-  // Handle supplier selection and automatically populate contact number & previous invoice balance
+  // Handle supplier selection and automatically populate contact number (do not auto-fill previous amount)
   const handleSupplierChange = useCallback(
     (newSupplier: string) => {
       setDescription(newSupplier);
+      if (!editingPurchaseId) {
+        setOverallPreviousAmount(0);
+      }
       const trimmed = newSupplier.trim();
       if (!trimmed) {
-        if (!editingPurchaseId) {
-          setOverallPreviousAmount(0);
-        }
         return;
       }
 
@@ -624,18 +625,8 @@ export const PurchaseFormView: React.FC = () => {
       if (stats.latestContactNumber) {
         setContactNumber(stats.latestContactNumber);
       }
-      if (!editingPurchaseId) {
-        const autoPrev =
-          stats.invoiceCount > 0 ? Math.max(0, stats.latestClosingBalance) : 0;
-        setOverallPreviousAmount(autoPrev);
-        if (stats.invoiceCount > 0 && autoPrev > 0) {
-          showToast(
-            `Previous balance ${formatCurrency(autoPrev, companyProfile.currency)} auto-filled for ${trimmed}.`
-          );
-        }
-      }
     },
-    [editingPurchaseId, purchases, showToast, companyProfile.currency]
+    [editingPurchaseId, purchases]
   );
 
   // Handle line-item row changes (Item, Quantity, Rate)
@@ -704,14 +695,36 @@ export const PurchaseFormView: React.FC = () => {
             : undefined,
         },
         () => {
+          const previousRowSnapshot = targetRow ? { ...targetRow } : null;
           setRows((prev) =>
             prev.map((row) => (row.id === id ? createEmptyPurchaseRow(row.id) : row))
           );
-          showToast('Super Admin verified: Purchase line item row deleted.');
+          if (previousRowSnapshot) {
+            registerUndoableAction({
+              label: previousRowSnapshot.item
+                ? `Delete Purchase Row — ${previousRowSnapshot.item}`
+                : 'Delete Purchase Line Item Row',
+              undo: () => {
+                setRows((prev) =>
+                  prev.map((row) =>
+                    row.id === id ? { ...previousRowSnapshot } : row
+                  )
+                );
+              },
+              redo: () => {
+                setRows((prev) =>
+                  prev.map((row) =>
+                    row.id === id ? createEmptyPurchaseRow(row.id) : row
+                  )
+                );
+              },
+            });
+          }
+          showToast('Purchase line item row deleted. Click Undo to restore.');
         }
       );
     },
-    [requestSuperAdminSingleDelete, showToast]
+    [registerUndoableAction, requestSuperAdminSingleDelete, showToast]
   );
 
   // Append a new blank row to the table
@@ -1694,9 +1707,7 @@ export const PurchaseFormView: React.FC = () => {
                     >
                       PREVIOUS AMOUNT:
                       <span className="block text-[10px] font-normal text-slate-500 normal-case">
-                        {!editingPurchaseId && supplierStats.invoiceCount > 0
-                          ? `Auto-filled from ${description}'s last invoice`
-                          : 'Supplier balance brought forward'}
+                        Supplier balance brought forward (manual entry only)
                       </span>
                     </label>
                     <div className="col-span-5">

@@ -15,9 +15,10 @@ import {
   Wallet,
   X,
   ArrowUpRight,
+  Plane,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext.tsx';
-import { formatCurrency, formatDate } from '../utils/calculations.ts';
+import { formatCurrency, formatDate, formatRMB } from '../utils/calculations.ts';
 import {
   buildNextCyclePaymentPatch,
   UpcomingRecurringPaymentItem,
@@ -52,6 +53,7 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
     addBusinessDocument,
     updateBusinessDocument,
     deleteBusinessDocument,
+    packings,
     payments,
     updatePayment,
     recurringExpenses,
@@ -100,22 +102,26 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
     () =>
       buildDashboardAlertsReport({
         documents: businessDocuments,
+        packings,
         payments,
         recurringExpenses,
         otherCosts,
         externalDebts,
         totalBalance,
+        rmbExchangeRate: companyProfile.rmbExchangeRate,
         minTotalBalanceThreshold: minThreshold,
         documentAlertWindowDays: docWindowDays,
         currency,
       }),
     [
       businessDocuments,
+      packings,
       payments,
       recurringExpenses,
       otherCosts,
       externalDebts,
       totalBalance,
+      companyProfile.rmbExchangeRate,
       minThreshold,
       docWindowDays,
       currency,
@@ -216,6 +222,15 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
   };
 
   const handleRunRecurringAlertAction = (alert: DashboardAlertItem) => {
+    if (alert.category === 'exporter_due') {
+      setActiveTab('exporter_payment_form');
+      if (alert.exporterDueItem) {
+        showToast(
+          `Opened Exporter Payment for ${alert.exporterDueItem.shippingMark} (${alert.exporterDueItem.invoiceNumber}) — Due ${formatRMB(alert.exporterDueItem.dueAmountRMB)}.`
+        );
+      }
+      return;
+    }
     if (alert.category === 'expiring_document' && alert.rawDocument) {
       handleRenewDocument(alert.rawDocument);
       return;
@@ -238,6 +253,7 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
   };
 
   const renderAlertActionLabel = (alert: DashboardAlertItem): string => {
+    if (alert.category === 'exporter_due') return 'Collect Payment';
     if (alert.category === 'expiring_document') return 'Renew +1 Yr';
     if (alert.category === 'recurring_payment') {
       if (alert.recurringSource === 'supplier_voucher') return 'Settle & Roll';
@@ -258,6 +274,12 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
       label: `All Alerts (${report.counts.total})`,
       count: report.counts.total,
       testId: 'alerts-filter-all',
+    },
+    {
+      id: 'exporter_due',
+      label: `Exporter Due (${report.counts.exporterDue})`,
+      count: report.counts.exporterDue,
+      testId: 'alerts-filter-exporter-due',
     },
     {
       id: 'expiring_document',
@@ -323,7 +345,7 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-300 mt-0.5">
-              Monitors expiring trade documents ({docWindowDays}d window), recurring payment deadlines (14d), and Total Balance safety reserve
+              Monitors unpaid exporter due payments (RMB/BDT), expiring trade documents ({docWindowDays}d), recurring deadlines (14d), and Total Balance reserve
             </p>
           </div>
         </div>
@@ -368,8 +390,42 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
         </div>
       </div>
 
-      {/* Three-Pillar Summary Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 border-b border-slate-200 bg-slate-50/75">
+      {/* Four-Pillar Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border-b border-slate-200 bg-slate-50/75">
+        {/* Pillar 0: Exporter Due Payments */}
+        <button
+          type="button"
+          onClick={() => setActiveFilter('exporter_due')}
+          className="p-3.5 px-5 flex items-center justify-between gap-3 text-left hover:bg-slate-100/70 transition cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Exporter Due Payments
+            </div>
+            <div
+              data-testid="alerts-kpi-exporter-due"
+              className={`text-lg font-black font-mono tabular-nums mt-0.5 ${
+                report.counts.exporterDue > 0 ? 'text-rose-700' : 'text-emerald-700'
+              }`}
+            >
+              {report.counts.exporterDue}{' '}
+              <span className="text-xs font-semibold text-slate-500">
+                {report.counts.exporterDue === 1 ? 'shipment due' : 'shipments due'}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-600 font-mono tabular-nums mt-0.5 truncate">
+              {report.counts.exporterDue > 0
+                ? `${formatRMB(report.counts.exporterDueTotalRMB)} · ${formatCurrency(report.counts.exporterDueTotalBDT, currency)}`
+                : 'All exporter invoices settled'}
+            </div>
+          </div>
+          <Plane
+            className={`w-5 h-5 shrink-0 ${
+              report.counts.exporterDue > 0 ? 'text-rose-600' : 'text-emerald-600'
+            }`}
+          />
+        </button>
+
         {/* Pillar 1: Expiring Documents */}
         <div className="p-3.5 px-5 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -869,6 +925,8 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
           <div className="text-sm font-bold text-slate-900">
             {activeFilter === 'all'
               ? 'No Active Operational or Balance Alerts'
+              : activeFilter === 'exporter_due'
+              ? 'No Unpaid Exporter Due Payments'
               : activeFilter === 'expiring_document'
               ? 'No Expiring Documents Within Window'
               : activeFilter === 'recurring_payment'
@@ -878,7 +936,9 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
           <p className="text-xs text-slate-500 max-w-xl mx-auto">
             {activeFilter === 'low_balance'
               ? report.balanceHealth.detail
-              : `Tracked documents (${businessDocuments.length}), recurring supplier/expense deadlines, and Total Balance reserve are nominal.`}
+              : activeFilter === 'exporter_due'
+              ? 'All exporter shipments and vouchers are settled with zero outstanding RMB balance.'
+              : `Exporter receivables, tracked documents (${businessDocuments.length}), recurring supplier/expense deadlines, and Total Balance reserve are nominal.`}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
@@ -905,14 +965,18 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
           {visibleAlerts.map((alert) => {
             const isCritical = alert.severity === 'critical';
             const CategoryIcon =
-              alert.category === 'expiring_document'
+              alert.category === 'exporter_due'
+                ? Plane
+                : alert.category === 'expiring_document'
                 ? FileText
                 : alert.category === 'recurring_payment'
                 ? Repeat
                 : Wallet;
 
             const categoryText =
-              alert.category === 'expiring_document'
+              alert.category === 'exporter_due'
+                ? 'Exporter Due'
+                : alert.category === 'expiring_document'
                 ? 'Document Expiry'
                 : alert.category === 'recurring_payment'
                 ? 'Recurring Deadline'
@@ -991,15 +1055,34 @@ export const DashboardAlertsWidget: React.FC<DashboardAlertsWidgetProps> = ({
                   {alert.amount !== undefined && (
                     <div className="text-left lg:text-right">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        {alert.category === 'low_balance' ? 'Current Balance' : 'Amount Due'}
+                        {alert.category === 'low_balance'
+                          ? 'Current Balance'
+                          : alert.category === 'exporter_due'
+                          ? 'Exporter Due'
+                          : 'Amount Due'}
                       </div>
-                      <div
-                        className={`text-sm font-black font-mono tabular-nums whitespace-nowrap ${
-                          isCritical ? 'text-rose-700' : 'text-slate-900'
-                        }`}
-                      >
-                        {formatCurrency(alert.amount, alert.currency || currency)}
-                      </div>
+                      {alert.category === 'exporter_due' && alert.amountRMB !== undefined ? (
+                        <>
+                          <div
+                            className={`text-sm font-black font-mono tabular-nums whitespace-nowrap ${
+                              isCritical ? 'text-rose-700' : 'text-slate-900'
+                            }`}
+                          >
+                            {formatRMB(alert.amountRMB)}
+                          </div>
+                          <div className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                            ≈ {formatCurrency(alert.amount, alert.currency || currency)}
+                          </div>
+                        </>
+                      ) : (
+                        <div
+                          className={`text-sm font-black font-mono tabular-nums whitespace-nowrap ${
+                            isCritical ? 'text-rose-700' : 'text-slate-900'
+                          }`}
+                        >
+                          {formatCurrency(alert.amount, alert.currency || currency)}
+                        </div>
+                      )}
                     </div>
                   )}
 

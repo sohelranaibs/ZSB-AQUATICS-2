@@ -71,9 +71,37 @@ export interface SmartDataSyncSummary {
   unpaidPendingCount: number;
 }
 
+export type DiscrepancyIssueType =
+  | 'MISSING_VOUCHER'
+  | 'AMOUNT_MISMATCH'
+  | 'BALANCE_MISMATCH'
+  | 'UNLINKED_VOUCHER';
+
+export interface DiscrepancyVoucherDetail {
+  id: string;
+  issueType: DiscrepancyIssueType;
+  issueLabel: string;
+  recordKind: 'purchase' | 'payment';
+  targetRecordId: string;
+  purchaseId?: string;
+  purchaseInvoice?: string;
+  paymentIds: string[];
+  paymentInvoices: string[];
+  supplierName: string;
+  date: string;
+  varianceAmount: number;
+  expectedLabel: string;
+  expectedValue: number;
+  actualLabel: string;
+  actualValue: number;
+  reason: string;
+  resolutionLabel: string;
+}
+
 export interface SmartDataSyncAnalysis {
   purchaseReconciliations: Record<string, PurchaseReconciliationItem>;
   paymentReconciliations: Record<string, PaymentReconciliationItem>;
+  discrepancies: DiscrepancyVoucherDetail[];
   summary: SmartDataSyncSummary;
 }
 
@@ -305,6 +333,7 @@ export function analyzePurchasePaymentReconciliation(
 
   const purchaseReconciliations: Record<string, PurchaseReconciliationItem> = {};
   const paymentReconciliations: Record<string, PaymentReconciliationItem> = {};
+  const discrepancies: DiscrepancyVoucherDetail[] = [];
 
   let reconciledPurchasesCount = 0;
   let reconciledPaymentsCount = 0;
@@ -338,6 +367,7 @@ export function analyzePurchasePaymentReconciliation(
         missingVoucherCount += 1;
         purchaseDiscrepancyCount += 1;
         totalDiscrepancyAmount += challanPaid;
+        const summaryText = `Paid ${challanPaid.toLocaleString()} on challan ${p.invoiceNumber} — missing Supplier Payment Voucher`;
         purchaseReconciliations[p.id] = {
           purchaseId: p.id,
           invoiceNumber: p.invoiceNumber,
@@ -354,14 +384,35 @@ export function analyzePurchasePaymentReconciliation(
           recordedBalance,
           matchedPaymentIds: [],
           matchedPaymentInvoices: [],
-          summaryText: `Paid ${challanPaid.toLocaleString()} on challan — missing Supplier Payment Voucher`,
+          summaryText,
           resolutionLabel: 'Generate Payment Voucher',
         };
+        discrepancies.push({
+          id: `disc-purchase-${p.id}`,
+          issueType: 'MISSING_VOUCHER',
+          issueLabel: 'MISSING VOUCHER',
+          recordKind: 'purchase',
+          targetRecordId: p.id,
+          purchaseId: p.id,
+          purchaseInvoice: p.invoiceNumber,
+          paymentIds: [],
+          paymentInvoices: [],
+          supplierName: p.description,
+          date: p.date,
+          varianceAmount: challanPaid,
+          expectedLabel: 'Challan Paid',
+          expectedValue: challanPaid,
+          actualLabel: 'Payment Voucher',
+          actualValue: 0,
+          reason: summaryText,
+          resolutionLabel: 'Generate Payment Voucher',
+        });
       } else if (hasInternalBalanceDrift) {
         const drift = Math.abs(expectedBalance - recordedBalance);
         balanceMismatchCount += 1;
         purchaseDiscrepancyCount += 1;
         totalDiscrepancyAmount += drift;
+        const summaryText = `Challan ${p.invoiceNumber} balance (${recordedBalance.toLocaleString()}) ≠ expected (${expectedBalance.toLocaleString()})`;
         purchaseReconciliations[p.id] = {
           purchaseId: p.id,
           invoiceNumber: p.invoiceNumber,
@@ -378,9 +429,29 @@ export function analyzePurchasePaymentReconciliation(
           recordedBalance,
           matchedPaymentIds: [],
           matchedPaymentInvoices: [],
-          summaryText: `Challan balance (${recordedBalance.toLocaleString()}) ≠ expected (${expectedBalance.toLocaleString()})`,
+          summaryText,
           resolutionLabel: 'Recalculate Balance',
         };
+        discrepancies.push({
+          id: `disc-purchase-${p.id}`,
+          issueType: 'BALANCE_MISMATCH',
+          issueLabel: 'BALANCE DRIFT',
+          recordKind: 'purchase',
+          targetRecordId: p.id,
+          purchaseId: p.id,
+          purchaseInvoice: p.invoiceNumber,
+          paymentIds: [],
+          paymentInvoices: [],
+          supplierName: p.description,
+          date: p.date,
+          varianceAmount: drift,
+          expectedLabel: 'Expected Balance',
+          expectedValue: expectedBalance,
+          actualLabel: 'Challan Balance',
+          actualValue: recordedBalance,
+          reason: summaryText,
+          resolutionLabel: 'Recalculate Balance',
+        });
       } else {
         unpaidPendingCount += 1;
         purchaseReconciliations[p.id] = {
@@ -416,6 +487,7 @@ export function analyzePurchasePaymentReconciliation(
       amountMismatchCount += 1;
       purchaseDiscrepancyCount += 1;
       totalDiscrepancyAmount += paidDiff;
+      const summaryText = `Challan ${p.invoiceNumber} paid (${challanPaid.toLocaleString()}) ≠ Voucher ${matchedInvoices.join(', ')} (${voucherPaidSum.toLocaleString()})`;
       purchaseReconciliations[p.id] = {
         purchaseId: p.id,
         invoiceNumber: p.invoiceNumber,
@@ -432,14 +504,46 @@ export function analyzePurchasePaymentReconciliation(
         recordedBalance,
         matchedPaymentIds: matchedIds,
         matchedPaymentInvoices: matchedInvoices,
-        summaryText: `Challan paid (${challanPaid.toLocaleString()}) ≠ Voucher ${matchedInvoices.join(', ')} (${voucherPaidSum.toLocaleString()})`,
+        summaryText,
         resolutionLabel: 'Sync Paid & Balance',
       };
+      discrepancies.push({
+        id: `disc-purchase-${p.id}`,
+        issueType: 'AMOUNT_MISMATCH',
+        issueLabel: 'AMOUNT MISMATCH',
+        recordKind: 'purchase',
+        targetRecordId: p.id,
+        purchaseId: p.id,
+        purchaseInvoice: p.invoiceNumber,
+        paymentIds: matchedIds,
+        paymentInvoices: matchedInvoices,
+        supplierName: p.description,
+        date: p.date,
+        varianceAmount: paidDiff,
+        expectedLabel: `Challan ${p.invoiceNumber} Paid`,
+        expectedValue: challanPaid,
+        actualLabel: `Voucher ${matchedInvoices.join(', ')} Paid`,
+        actualValue: voucherPaidSum,
+        reason: summaryText,
+        resolutionLabel: 'Sync Paid & Balance',
+      });
     } else if (hasInternalBalanceDrift || hasVoucherBalanceDrift) {
-      const drift = Math.max(
-        Math.abs(expectedBalance - recordedBalance),
-        Math.abs(expectedBalance - voucherBalance)
-      );
+      const internalDrift = Math.abs(expectedBalance - recordedBalance);
+      const voucherDrift = Math.abs(expectedBalance - voucherBalance);
+      const drift = Math.max(internalDrift, voucherDrift);
+      const voucherRef = matchedInvoices.join(', ');
+      const detailReason =
+        hasInternalBalanceDrift && hasVoucherBalanceDrift
+          ? `Challan ${p.invoiceNumber} balance (${recordedBalance.toLocaleString()}) and Voucher ${voucherRef} balance (${voucherBalance.toLocaleString()}) ≠ expected (${expectedBalance.toLocaleString()})`
+          : hasInternalBalanceDrift
+            ? `Challan ${p.invoiceNumber} recorded balance (${recordedBalance.toLocaleString()}) ≠ expected (${expectedBalance.toLocaleString()})`
+            : `Voucher ${voucherRef} recorded balance (${voucherBalance.toLocaleString()}) ≠ expected (${expectedBalance.toLocaleString()}) for ${p.invoiceNumber}`;
+      const actualLabel =
+        voucherDrift >= internalDrift
+          ? `Voucher ${voucherRef} Balance`
+          : `Challan ${p.invoiceNumber} Balance`;
+      const actualValue = voucherDrift >= internalDrift ? voucherBalance : recordedBalance;
+
       balanceMismatchCount += 1;
       purchaseDiscrepancyCount += 1;
       totalDiscrepancyAmount += drift;
@@ -459,9 +563,29 @@ export function analyzePurchasePaymentReconciliation(
         recordedBalance,
         matchedPaymentIds: matchedIds,
         matchedPaymentInvoices: matchedInvoices,
-        summaryText: `Balance mismatch between ${p.invoiceNumber} and ${matchedInvoices.join(', ')}`,
+        summaryText: detailReason,
         resolutionLabel: 'Sync Ledger Balance',
       };
+      discrepancies.push({
+        id: `disc-purchase-${p.id}`,
+        issueType: 'BALANCE_MISMATCH',
+        issueLabel: 'BALANCE DRIFT',
+        recordKind: 'purchase',
+        targetRecordId: p.id,
+        purchaseId: p.id,
+        purchaseInvoice: p.invoiceNumber,
+        paymentIds: matchedIds,
+        paymentInvoices: matchedInvoices,
+        supplierName: p.description,
+        date: p.date,
+        varianceAmount: drift,
+        expectedLabel: 'Expected Balance',
+        expectedValue: expectedBalance,
+        actualLabel,
+        actualValue,
+        reason: detailReason,
+        resolutionLabel: 'Sync Ledger Balance',
+      });
     } else {
       reconciledPurchasesCount += 1;
       purchaseReconciliations[p.id] = {
@@ -522,6 +646,7 @@ export function analyzePurchasePaymentReconciliation(
       unlinkedVoucherCount += 1;
       paymentDiscrepancyCount += 1;
       totalDiscrepancyAmount += voucherPaid;
+      const summaryText = `Voucher ${pm.invoiceNumber} (${pm.description}) has no matching Purchase Challan`;
       paymentReconciliations[pm.id] = {
         paymentId: pm.id,
         invoiceNumber: pm.invoiceNumber,
@@ -536,9 +661,27 @@ export function analyzePurchasePaymentReconciliation(
         discrepancyAmount: voucherPaid,
         expectedBalance,
         recordedBalance,
-        summaryText: `No matching Purchase Challan found for ${pm.description}`,
+        summaryText,
         resolutionLabel: 'Create Purchase Challan',
       };
+      discrepancies.push({
+        id: `disc-payment-${pm.id}`,
+        issueType: 'UNLINKED_VOUCHER',
+        issueLabel: 'UNLINKED VOUCHER',
+        recordKind: 'payment',
+        targetRecordId: pm.id,
+        paymentIds: [pm.id],
+        paymentInvoices: [pm.invoiceNumber],
+        supplierName: pm.description,
+        date: pm.date,
+        varianceAmount: voucherPaid,
+        expectedLabel: 'Purchase Challan',
+        expectedValue: 0,
+        actualLabel: `Voucher ${pm.invoiceNumber} Paid`,
+        actualValue: voucherPaid,
+        reason: summaryText,
+        resolutionLabel: 'Create Purchase Challan',
+      });
       continue;
     }
 
@@ -593,6 +736,7 @@ export function analyzePurchasePaymentReconciliation(
   return {
     purchaseReconciliations,
     paymentReconciliations,
+    discrepancies,
     summary: {
       totalPurchasesChecked: purchases.length,
       totalSupplierPaymentsChecked: supplierPayments.length,

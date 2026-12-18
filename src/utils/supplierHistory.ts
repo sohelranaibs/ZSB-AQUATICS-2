@@ -3,7 +3,7 @@
  * Supports Supplier Payment Data Entry Form – Local Fish Suppliers
  * with full Debit, Credit, Balance, and Status (REPORT, NO REPORT, PAID) breakdown.
  */
-import {
+import type {
   PurchaseRecord,
   PaymentRecord,
   SupplierCreditRecord,

@@ -1,3 +1,5 @@
+import { serverStorage } from './serverStorage.ts';
+
 export type TeamRole =
   | 'Super Admin'
   | 'Managing Partner'
@@ -260,12 +262,12 @@ export const DEFAULT_TEAM_MEMBERS: TeamMember[] = [
 ];
 
 /**
- * Loads team members from local storage or defaults.
+ * Loads team members from server-backed storage or defaults.
  */
 export function loadInitialTeamMembers(): TeamMember[] {
   if (typeof window === 'undefined') return DEFAULT_TEAM_MEMBERS;
   try {
-    const raw = localStorage.getItem(TEAM_MEMBERS_STORAGE_KEY);
+    const raw = serverStorage.getItem(TEAM_MEMBERS_STORAGE_KEY);
     if (!raw) return DEFAULT_TEAM_MEMBERS;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {

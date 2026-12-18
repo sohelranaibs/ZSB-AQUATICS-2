@@ -68,6 +68,7 @@ import {
 import {
   analyzePurchasePaymentReconciliation,
   buildSmartSyncReconciliationPlan,
+  DiscrepancyVoucherDetail,
 } from '../utils/smartDataSync.ts';
 import {
   buildSupplierRecordHistory,
@@ -266,8 +267,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ initialType = 'purch
   const [syncLedgerToDate, setSyncLedgerToDate] = useState<string>('');
   const [syncLedgerSortDirection, setSyncLedgerSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isSyncLedgerExpanded, setIsSyncLedgerExpanded] = useState<boolean>(true);
+  const [isDiscrepancyListOpen, setIsDiscrepancyListOpen] = useState<boolean>(true);
   const [isExportingSyncLedgerPdf, setIsExportingSyncLedgerPdf] = useState<boolean>(false);
 
+  const discrepancyPanelRef = useRef<HTMLDivElement>(null);
   const syncLedgerScrollRef = useRef<HTMLDivElement>(null);
   const purchaseDbScrollRef = useRef<HTMLDivElement>(null);
   const packingDbScrollRef = useRef<HTMLDivElement>(null);
@@ -572,6 +575,53 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ initialType = 'purch
     showToast(
       `Smart Data Sync reconciled ${plan.resolvedCount} discrepancy record(s) automatically.`
     );
+  };
+
+  const handleInspectDiscrepancies = () => {
+    setIsDiscrepancyListOpen(true);
+    window.setTimeout(() => {
+      discrepancyPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  };
+
+  const handleLocateDiscrepancyVoucher = (item: DiscrepancyVoucherDetail) => {
+    if (item.recordKind === 'payment' || (!item.purchaseInvoice && item.paymentInvoices[0])) {
+      const targetVoucherNo = item.paymentInvoices[0] || '';
+      setActiveDbType('payment');
+      setActiveTab('payment_db');
+      setPaymentCategoryFilter('all');
+      setReconciliationFilter('discrepancies');
+      setSearchTerm(targetVoucherNo);
+      setPaymentSearchQuery(targetVoucherNo);
+      window.setTimeout(() => {
+        paymentDbScrollRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+      showToast(`Filtered Payment DB to voucher ${targetVoucherNo}`);
+      return;
+    }
+
+    const targetBillNo = item.purchaseInvoice || '';
+    setActiveDbType('purchase');
+    setActiveTab('purchase_db');
+    setReconciliationFilter('discrepancies');
+    setSearchTerm(targetBillNo);
+    window.setTimeout(() => {
+      purchaseDbScrollRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    showToast(`Filtered Purchase DB to bill ${targetBillNo}`);
+  };
+
+  const handleEditDiscrepancyPayment = (paymentId: string) => {
+    if (!canEditDbRecords) {
+      showToast('Read-only role: You do not have permission to edit payment vouchers.');
+      return;
+    }
+    const found = payments.find((pm) => pm.id === paymentId);
+    if (!found) {
+      showToast('Unable to locate the payment voucher record.');
+      return;
+    }
+    setEditingPaymentRecord(found);
   };
 
   // Editing payment modal state for maintenance & corrections
@@ -1823,27 +1873,68 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ initialType = 'purch
                 {smartSyncAnalysis.summary.totalPurchasesChecked} Bills
               </div>
             </div>
-            <div className="bg-white/90 px-3 py-2 rounded-lg border border-slate-200">
-              <div className="text-[10px] font-bold uppercase text-slate-500">
-                Missing Vouchers / Mismatches
+            <div
+              onClick={() => {
+                if (smartSyncAnalysis.discrepancies.length > 0) {
+                  handleInspectDiscrepancies();
+                }
+              }}
+              className={`bg-white/90 px-3 py-2 rounded-lg border transition ${
+                smartSyncAnalysis.discrepancies.length > 0
+                  ? 'border-rose-300 hover:border-rose-400 hover:bg-rose-50/40 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+              title={
+                smartSyncAnalysis.discrepancies.length > 0
+                  ? 'Click to inspect mismatched or missing vouchers below'
+                  : undefined
+              }
+            >
+              <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-slate-500">
+                <span>Missing Vouchers / Mismatches</span>
+                {smartSyncAnalysis.discrepancies.length > 0 && (
+                  <span className="text-rose-700 font-extrabold normal-case">View details</span>
+                )}
               </div>
               <div
                 data-testid="smart-sync-discrepancy-breakdown"
-                className="font-mono font-black text-rose-700 text-sm mt-0.5"
+                className="font-mono font-black text-rose-700 text-sm mt-0.5 tabular-nums"
               >
                 {smartSyncAnalysis.summary.missingVoucherCount} Missing ·{' '}
                 {smartSyncAnalysis.summary.amountMismatchCount +
                   smartSyncAnalysis.summary.balanceMismatchCount}{' '}
                 Mismatch
+                {smartSyncAnalysis.summary.unlinkedVoucherCount > 0
+                  ? ` · ${smartSyncAnalysis.summary.unlinkedVoucherCount} Unlinked`
+                  : ''}
               </div>
             </div>
-            <div className="bg-white/90 px-3 py-2 rounded-lg border border-slate-200">
-              <div className="text-[10px] font-bold uppercase text-slate-500">
-                Unreconciled Variance Value
+            <div
+              onClick={() => {
+                if (smartSyncAnalysis.discrepancies.length > 0) {
+                  handleInspectDiscrepancies();
+                }
+              }}
+              className={`bg-white/90 px-3 py-2 rounded-lg border transition ${
+                smartSyncAnalysis.discrepancies.length > 0
+                  ? 'border-rose-300 hover:border-rose-400 hover:bg-rose-50/40 cursor-pointer'
+                  : 'border-slate-200'
+              }`}
+              title={
+                smartSyncAnalysis.discrepancies.length > 0
+                  ? 'Click to see exact variance per voucher below'
+                  : undefined
+              }
+            >
+              <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-slate-500">
+                <span>Unreconciled Variance Value</span>
+                {smartSyncAnalysis.discrepancies.length > 0 && (
+                  <span className="text-rose-700 font-extrabold normal-case">Breakdown</span>
+                )}
               </div>
               <div
                 data-testid="smart-sync-discrepancy-amount"
-                className={`font-mono font-black text-sm mt-0.5 ${
+                className={`font-mono font-black text-sm mt-0.5 tabular-nums ${
                   smartSyncAnalysis.summary.totalDiscrepancyAmount > 0
                     ? 'text-rose-700'
                     : 'text-emerald-700'
@@ -1859,12 +1950,225 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({ initialType = 'purch
               <div className="text-[10px] font-bold uppercase text-slate-500">
                 Supplier Vouchers Audited
               </div>
-              <div className="font-mono font-black text-purple-900 text-sm mt-0.5">
+              <div className="font-mono font-black text-purple-900 text-sm mt-0.5 tabular-nums">
                 {smartSyncAnalysis.summary.reconciledPaymentsCount} /{' '}
                 {smartSyncAnalysis.summary.totalSupplierPaymentsChecked} Synced
               </div>
             </div>
           </div>
+
+          {/* Identified Mismatched / Missing Vouchers Breakdown Panel */}
+          {smartSyncAnalysis.discrepancies.length > 0 && (
+            <div
+              ref={discrepancyPanelRef}
+              data-testid="smart-sync-discrepancy-details"
+              className="mt-3 rounded-xl border border-rose-200 bg-white overflow-hidden shadow-xs"
+            >
+              <div className="px-3.5 py-2.5 bg-rose-50/90 border-b border-rose-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-black uppercase tracking-wide text-rose-900">
+                      Identified Mismatched / Missing Vouchers ({smartSyncAnalysis.discrepancies.length})
+                    </h4>
+                    <p className="text-[11px] text-rose-800/90">
+                      Exact challan and payment voucher numbers causing the{' '}
+                      <span className="font-mono font-bold tabular-nums">
+                        {formatCurrency(
+                          smartSyncAnalysis.summary.totalDiscrepancyAmount,
+                          companyProfile.currency
+                        )}
+                      </span>{' '}
+                      variance.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="toggle-discrepancy-details-btn"
+                  aria-expanded={isDiscrepancyListOpen}
+                  onClick={() => setIsDiscrepancyListOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-300 bg-white hover:bg-rose-100 text-rose-900 text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {isDiscrepancyListOpen ? (
+                    <>
+                      <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                      <span>Hide Details</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                      <span>Show Mismatched Vouchers</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {isDiscrepancyListOpen && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
+                        <th className="px-3 py-2 w-8">#</th>
+                        <th className="px-3 py-2 whitespace-nowrap">Mistake Type</th>
+                        <th className="px-3 py-2 whitespace-nowrap">Voucher / Challan No.</th>
+                        <th className="px-3 py-2 whitespace-nowrap">Supplier</th>
+                        <th className="px-3 py-2">What Is Not Matching</th>
+                        <th className="px-3 py-2 text-right whitespace-nowrap">Variance</th>
+                        <th className="px-3 py-2 text-right whitespace-nowrap">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {smartSyncAnalysis.discrepancies.map((item, idx) => {
+                        const firstPaymentId = item.paymentIds[0];
+                        return (
+                          <tr
+                            key={item.id}
+                            data-testid={`discrepancy-voucher-row-${idx}`}
+                            className="hover:bg-rose-50/40 transition-colors"
+                          >
+                            <td className="px-3 py-2.5 font-mono font-bold text-slate-500 tabular-nums align-top">
+                              {idx + 1}
+                            </td>
+                            <td className="px-3 py-2.5 align-top whitespace-nowrap">
+                              <span
+                                className={`inline-block font-mono text-[10px] font-black uppercase tracking-wide ${
+                                  item.issueType === 'MISSING_VOUCHER' ||
+                                  item.issueType === 'UNLINKED_VOUCHER'
+                                    ? 'text-amber-800'
+                                    : 'text-rose-700'
+                                }`}
+                              >
+                                {item.issueLabel}
+                              </span>
+                              <div className="text-[10px] text-slate-500 font-mono tabular-nums mt-0.5">
+                                {item.date ? formatDate(item.date) : '—'}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 align-top whitespace-nowrap">
+                              <div className="space-y-0.5 font-mono text-[11px]">
+                                {item.purchaseInvoice ? (
+                                  <div className="font-bold text-slate-900">
+                                    Bill: <span className="text-blue-800">{item.purchaseInvoice}</span>
+                                  </div>
+                                ) : (
+                                  <div className="font-bold text-rose-700">
+                                    Bill: Missing Purchase Challan
+                                  </div>
+                                )}
+                                {item.paymentInvoices.length > 0 ? (
+                                  <div className="font-bold text-slate-800">
+                                    Voucher:{' '}
+                                    <span className="text-purple-800">
+                                      {item.paymentInvoices.join(', ')}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="font-bold text-amber-800">
+                                    Voucher: Missing Payment Voucher
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 align-top font-bold text-slate-800 whitespace-nowrap">
+                              {item.supplierName || '—'}
+                            </td>
+                            <td className="px-3 py-2.5 align-top min-w-[240px]">
+                              <div className="font-medium text-slate-800 leading-snug">
+                                {item.reason}
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-mono tabular-nums text-slate-600">
+                                <span>
+                                  {item.expectedLabel}:{' '}
+                                  <strong className="text-slate-900">
+                                    {formatCurrency(item.expectedValue, companyProfile.currency)}
+                                  </strong>
+                                </span>
+                                <span aria-hidden="true" className="text-slate-300">|</span>
+                                <span>
+                                  {item.actualLabel}:{' '}
+                                  <strong className="text-rose-700">
+                                    {formatCurrency(item.actualValue, companyProfile.currency)}
+                                  </strong>
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 align-top text-right font-mono font-black text-rose-700 whitespace-nowrap tabular-nums">
+                              {formatCurrency(item.varianceAmount, companyProfile.currency)}
+                            </td>
+                            <td className="px-3 py-2.5 align-top text-right whitespace-nowrap">
+                              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  data-testid={`discrepancy-locate-btn-${idx}`}
+                                  onClick={() => handleLocateDiscrepancyVoucher(item)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                                  title="Locate and filter this voucher in the database table below"
+                                >
+                                  <Search className="w-3 h-3 shrink-0" />
+                                  <span>Locate</span>
+                                </button>
+                                {canEditDbRecords && item.purchaseId && (
+                                  <button
+                                    type="button"
+                                    data-testid={`discrepancy-edit-bill-btn-${idx}`}
+                                    onClick={() => handleOpenFullPurchaseFromLedger(item.purchaseId!)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-900 text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                                    title={`Edit Purchase Challan ${item.purchaseInvoice}`}
+                                  >
+                                    <Edit2 className="w-3 h-3 shrink-0" />
+                                    <span>Edit Bill</span>
+                                  </button>
+                                )}
+                                {canEditDbRecords && firstPaymentId && (
+                                  <button
+                                    type="button"
+                                    data-testid={`discrepancy-edit-voucher-btn-${idx}`}
+                                    onClick={() => handleEditDiscrepancyPayment(firstPaymentId)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-900 text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                                    title={`Edit Payment Voucher ${item.paymentInvoices[0]}`}
+                                  >
+                                    <Edit2 className="w-3 h-3 shrink-0" />
+                                    <span>Edit Voucher</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  data-testid={`discrepancy-autofix-btn-${idx}`}
+                                  onClick={() => handleSmartSyncReconcile(item.targetRecordId)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                                  title={item.resolutionLabel}
+                                >
+                                  <Zap className="w-3 h-3 shrink-0" />
+                                  <span>Auto-Fix</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="bg-rose-50/60 border-t border-rose-200 font-bold text-xs">
+                        <td colSpan={5} className="px-3 py-2 text-right uppercase text-[10px] tracking-wider text-rose-900">
+                          Total Unreconciled Variance ({smartSyncAnalysis.discrepancies.length} item
+                          {smartSyncAnalysis.discrepancies.length === 1 ? '' : 's'})
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-black text-rose-800 whitespace-nowrap tabular-nums">
+                          {formatCurrency(
+                            smartSyncAnalysis.summary.totalDiscrepancyAmount,
+                            companyProfile.currency
+                          )}
+                        </td>
+                        <td className="px-3 py-2" />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
 
           {lastSyncLog.length > 0 && (
             <div

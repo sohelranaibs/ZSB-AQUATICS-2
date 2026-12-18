@@ -2,8 +2,9 @@ import { DEFAULT_ADMIN_ACCOUNTS } from './auditLogger.ts';
 import {
   DEFAULT_TEAM_MEMBERS,
   TEAM_MEMBERS_STORAGE_KEY,
-  TeamMember,
+  type TeamMember,
 } from './administration.ts';
+import { serverStorage } from './serverStorage.ts';
 
 export const PASSWORD_RESET_STORAGE_KEY = 'zsb_password_reset_requests_v1';
 export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -71,7 +72,7 @@ function loadStoredTeamMembers(): TeamMember[] {
     return DEFAULT_TEAM_MEMBERS;
   }
   try {
-    const raw = localStorage.getItem(TEAM_MEMBERS_STORAGE_KEY);
+    const raw = serverStorage.getItem(TEAM_MEMBERS_STORAGE_KEY);
     if (!raw) return DEFAULT_TEAM_MEMBERS;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_TEAM_MEMBERS;
@@ -436,16 +437,16 @@ export function applyResetPasswordToTeamMembers(
 export function savePendingResetRequest(request: PasswordResetRequest): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(PASSWORD_RESET_STORAGE_KEY, JSON.stringify(request));
+    serverStorage.setItem(PASSWORD_RESET_STORAGE_KEY, JSON.stringify(request));
   } catch {
-    // Ignore quota errors
+    // Ignore storage errors
   }
 }
 
 export function loadPendingResetRequest(): PasswordResetRequest | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(PASSWORD_RESET_STORAGE_KEY);
+    const raw = serverStorage.getItem(PASSWORD_RESET_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PasswordResetRequest;
     if (!parsed || !parsed.id || !parsed.account || !parsed.confirmToken) {
@@ -460,7 +461,7 @@ export function loadPendingResetRequest(): PasswordResetRequest | null {
 export function clearPendingResetRequest(): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.removeItem(PASSWORD_RESET_STORAGE_KEY);
+    serverStorage.removeItem(PASSWORD_RESET_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }

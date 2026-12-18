@@ -50,8 +50,6 @@ export const PaymentSlipPrintCard: React.FC<PaymentSlipPrintCardProps> = ({
       style={{
         backgroundColor: '#ffffff',
         color: '#000000',
-        pageBreakAfter: 'always',
-        breakAfter: 'page',
         position: 'relative',
       }}
     >

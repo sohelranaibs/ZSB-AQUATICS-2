@@ -1,4 +1,4 @@
-import {
+import type {
   AuditLogAction,
   AuditLogModule,
   AuditLogRecord,
@@ -7,6 +7,7 @@ import {
 import { DEFAULT_SUPER_ADMIN_PASSWORD } from './superAdminAuth.ts';
 import { toISODateString } from './dateFilters.ts';
 import { DEFAULT_TEAM_MEMBERS } from './administration.ts';
+import { serverStorage } from './serverStorage.ts';
 
 export const ZSB_BANNER_IMAGE_URL =
   '/assets/aistudio/WhatsApp_Image_2026-10-30_at_12.38.58_70038e4b.jpeg';
@@ -52,7 +53,8 @@ export function authenticateUser(
   usernameOrEmailInput: string,
   passwordInput: string,
   customSuperAdminPassword?: string,
-  nowIso: string = new Date().toISOString()
+  nowIso: string = new Date().toISOString(),
+  teamMembersOverride?: unknown[]
 ): AuthVerificationResult {
   const cleanUser = (usernameOrEmailInput || '').trim().toLowerCase();
   const cleanPass = (passwordInput || '').trim();
@@ -72,10 +74,13 @@ export function authenticateUser(
   }
 
   // Check dynamically registered team administrators (fallback to DEFAULT_TEAM_MEMBERS on fresh boot)
-  let dynamicTeamMembers: any[] = DEFAULT_TEAM_MEMBERS;
-  if (typeof window !== 'undefined') {
+  let dynamicTeamMembers: any[] =
+    Array.isArray(teamMembersOverride) && teamMembersOverride.length > 0
+      ? teamMembersOverride
+      : DEFAULT_TEAM_MEMBERS;
+  if (!teamMembersOverride) {
     try {
-      const raw = localStorage.getItem('zsb_team_members_v1');
+      const raw = serverStorage.getItem('zsb_team_members_v1');
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) dynamicTeamMembers = parsed;

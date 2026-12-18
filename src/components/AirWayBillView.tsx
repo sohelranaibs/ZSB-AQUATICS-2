@@ -8,6 +8,7 @@ import {
 import { useRowScrollViewport } from '../hooks/useRowScrollViewport.ts';
 import { useDebouncedStoreSave } from '../hooks/useDebouncedStoreSave.ts';
 import { MAX_VISIBLE_TABLE_ROWS } from '../utils/tableScroll.ts';
+import { serverStorage } from '../utils/serverStorage.ts';
 import {
   AirWayBillRow,
   AirWayBillRowOverride,
@@ -507,7 +508,7 @@ export const AirWayBillView: React.FC = () => {
 
   const [rowOverrides, setRowOverrides] = useState<Record<string, AirWayBillRowOverride>>(() => {
     try {
-      const saved = localStorage.getItem(AWB_OVERRIDES_STORAGE_KEY);
+      const saved = serverStorage.getItem(AWB_OVERRIDES_STORAGE_KEY);
       if (!saved) return {};
       const parsed = JSON.parse(saved) as Record<string, Record<string, unknown>>;
       if (!parsed || typeof parsed !== 'object') return {};
@@ -553,7 +554,7 @@ export const AirWayBillView: React.FC = () => {
   );
 
   useDebouncedStoreSave('Flight Return Bill', serializedAwbDraft, () => {
-    localStorage.setItem(AWB_OVERRIDES_STORAGE_KEY, JSON.stringify(rowOverrides));
+    serverStorage.setItem(AWB_OVERRIDES_STORAGE_KEY, JSON.stringify(rowOverrides));
   });
 
   // Combine saved Packing List records with any active draft in Packing List Form
@@ -959,9 +960,9 @@ export const AirWayBillView: React.FC = () => {
       setSelectedFlight('ALL');
       setSelectedRowIds([]);
       try {
-        localStorage.removeItem(AWB_OVERRIDES_STORAGE_KEY);
+        serverStorage.removeItem(AWB_OVERRIDES_STORAGE_KEY);
       } catch {
-        // Ignore quota/access errors
+        // Ignore storage errors
       }
     };
     window.addEventListener('zsb-clear-all-db', handleClearDb);

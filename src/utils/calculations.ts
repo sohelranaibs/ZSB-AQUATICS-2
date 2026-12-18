@@ -1,7 +1,7 @@
 /**
  * Calculation and formatting utilities for ZSB AQUATICS
  */
-import {
+import type {
   PurchaseItemRow,
   PackingItemRow,
   PaymentItemRow,

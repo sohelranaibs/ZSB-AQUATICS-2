@@ -1,8 +1,11 @@
+import { serverStorage } from './serverStorage.ts';
+
 export type ColumnDropSide = 'before' | 'after';
 
 export const TABLE_COLUMN_ORDER_STORAGE_KEY = 'zsb_aquatics_table_column_orders_v1';
 
 export type StoredTableColumnOrderMap = Record<string, string[]>;
+export type ColumnOrderStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /**
  * Sanitizes a candidate column order against the canonical default column list:
@@ -118,17 +121,15 @@ export function isCustomColumnOrder(
   return false;
 }
 
-function resolveStorage(explicitStorage?: Storage | null): Storage | null {
+function resolveStorage(
+  explicitStorage?: ColumnOrderStorageLike | null
+): ColumnOrderStorageLike | null {
   if (explicitStorage !== undefined) return explicitStorage;
   if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+  return serverStorage;
 }
 
-function readOrderMap(storage: Storage | null): StoredTableColumnOrderMap {
+function readOrderMap(storage: ColumnOrderStorageLike | null): StoredTableColumnOrderMap {
   if (!storage) return {};
   try {
     const raw = storage.getItem(TABLE_COLUMN_ORDER_STORAGE_KEY);
@@ -144,7 +145,7 @@ function readOrderMap(storage: Storage | null): StoredTableColumnOrderMap {
 }
 
 function writeOrderMap(
-  storage: Storage | null,
+  storage: ColumnOrderStorageLike | null,
   map: StoredTableColumnOrderMap
 ): void {
   if (!storage) return;
@@ -155,14 +156,14 @@ function writeOrderMap(
       storage.setItem(TABLE_COLUMN_ORDER_STORAGE_KEY, JSON.stringify(map));
     }
   } catch {
-    // Ignore quota or privacy mode errors cleanly
+    // Ignore storage errors cleanly
   }
 }
 
 export function loadTableColumnOrder(
   tableId: string,
   defaultOrder: readonly string[],
-  storage?: Storage | null
+  storage?: ColumnOrderStorageLike | null
 ): string[] {
   const store = resolveStorage(storage);
   const map = readOrderMap(store);
@@ -173,7 +174,7 @@ export function saveTableColumnOrder(
   tableId: string,
   order: readonly string[],
   defaultOrder: readonly string[],
-  storage?: Storage | null
+  storage?: ColumnOrderStorageLike | null
 ): void {
   const store = resolveStorage(storage);
   if (!store) return;
@@ -195,7 +196,7 @@ export function saveTableColumnOrder(
 
 export function resetTableColumnOrder(
   tableId: string,
-  storage?: Storage | null
+  storage?: ColumnOrderStorageLike | null
 ): void {
   const store = resolveStorage(storage);
   if (!store) return;

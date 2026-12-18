@@ -26,6 +26,7 @@ import {
   calculateDailyExpenseSummary,
   getTodayLocalIsoDate,
 } from '../utils/dailyExpense.ts';
+import { buildExporterDueNotificationReport } from '../utils/exporterDueNotifications.ts';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -55,6 +56,7 @@ import {
   Users,
   Percent,
   Wallet,
+  CalendarClock,
 } from 'lucide-react';
 import { buildMonthlyMortalityReport } from '../utils/mortalityReport.ts';
 import { downloadCsvFile } from '../utils/csvExporter.ts';
@@ -74,6 +76,7 @@ import { DashboardAlertsWidget } from './DashboardAlertsWidget.tsx';
 import { DashboardQuickSummaryWidget } from './DashboardQuickSummaryWidget.tsx';
 import { DashboardCalendarWidget } from './DashboardCalendarWidget.tsx';
 import { BanglaPanjikaCalendar } from './BanglaPanjikaCalendar.tsx';
+import { ExporterDueReminderWidget } from './ExporterDueReminderWidget.tsx';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -151,6 +154,16 @@ export const DashboardView: React.FC = () => {
   const upcomingRecurringPayments = useMemo(
     () => scanUpcomingRecurringSupplierPayments(payments),
     [payments]
+  );
+
+  const exporterDueSummary = useMemo(
+    () =>
+      buildExporterDueNotificationReport({
+        packings,
+        payments,
+        rmbExchangeRate: companyProfile.rmbExchangeRate,
+      }),
+    [packings, payments, companyProfile.rmbExchangeRate]
   );
 
   const recurringSummary = useMemo(
@@ -571,6 +584,55 @@ export const DashboardView: React.FC = () => {
               </span>
             </button>
 
+            {/* Exporter Due Reminder Badge */}
+            <button
+              type="button"
+              data-testid="dashboard-exporter-due-reminder-badge"
+              onClick={() => {
+                const el = document.getElementById('dashboard-exporter-due-reminder-widget');
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-bold border shadow-xs transition cursor-pointer whitespace-nowrap shrink-0 ${
+                exporterDueSummary.overdueCount > 0
+                  ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-400/50'
+                  : exporterDueSummary.totalDueCount > 0
+                  ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-400/50'
+                  : 'bg-[#00B14F]/20 hover:bg-[#00B14F]/30 text-emerald-200 border-[#00B14F]/50'
+              }`}
+              title={
+                exporterDueSummary.totalDueCount > 0
+                  ? `${exporterDueSummary.totalDueCount} Exporter Payment Reminder(s): ${formatRMB(exporterDueSummary.totalDueRMB)} Due`
+                  : 'All Exporter Payments Settled'
+              }
+            >
+              <CalendarClock
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  exporterDueSummary.overdueCount > 0
+                    ? 'text-rose-400'
+                    : exporterDueSummary.totalDueCount > 0
+                    ? 'text-amber-400'
+                    : 'text-[#00B14F]'
+                }`}
+              />
+              <span>Exporter Due</span>
+              <span
+                data-testid="dashboard-exporter-due-badge-count"
+                className={`px-1.5 py-0.5 rounded font-mono text-[11px] font-black ${
+                  exporterDueSummary.overdueCount > 0
+                    ? 'bg-rose-500 text-white'
+                    : exporterDueSummary.totalDueCount > 0
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'bg-[#00B14F] text-white'
+                }`}
+              >
+                {exporterDueSummary.totalDueCount > 0
+                  ? `${exporterDueSummary.totalDueCount} · ${formatRMB(exporterDueSummary.totalDueRMB)}`
+                  : 'Settled'}
+              </span>
+            </button>
+
             {/* View Switcher: Overview vs Monthly Reports */}
             <div className="flex items-center bg-[#1E3247] p-0.5 rounded-lg border border-white/15">
               <button
@@ -704,6 +766,9 @@ export const DashboardView: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Dedicated Exporter Due Payment Reminder List */}
+      <ExporterDueReminderWidget />
 
       {/* Interactive Operations & Ledger Calendar */}
       <DashboardCalendarWidget
@@ -1349,7 +1414,7 @@ export const DashboardView: React.FC = () => {
             <div
               role="group"
               aria-label="Filter upcoming recurring payments"
-              className="flex items-center gap-1 bg-[#1c2a33] p-1 rounded-lg border border-white/15"
+              className="flex flex-wrap items-center gap-1.5 bg-[#1c2a33] p-1 rounded-lg border border-white/15"
             >
               {(
                 [
@@ -2185,7 +2250,7 @@ export const DashboardView: React.FC = () => {
           <div
             role="group"
             aria-label="Filter recent activities"
-            className="flex items-center gap-1 bg-[#1c2a33] p-1 rounded-lg border border-white/15"
+            className="flex flex-wrap items-center gap-1.5 bg-[#1c2a33] p-1 rounded-lg border border-white/15"
           >
             {(['ALL', 'Purchase', 'Packing', 'Payment'] as const).map((tab) => (
               <button

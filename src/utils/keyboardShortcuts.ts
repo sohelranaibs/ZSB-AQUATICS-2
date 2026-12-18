@@ -13,7 +13,9 @@ export type ShortcutActionId =
   | 'FOCUS_GLOBAL_SEARCH'
   | 'NEXT_TAB'
   | 'PREV_TAB'
-  | 'JUMP_TO_TAB';
+  | 'JUMP_TO_TAB'
+  | 'UNDO_LAST_ACTION'
+  | 'REDO_LAST_ACTION';
 
 export type ShortcutCategory =
   | 'File, Save & Print'
@@ -131,6 +133,22 @@ export const GLOBAL_SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
     keys: ['Alt', 'R'],
     label: 'Clear / Reset Active Form',
     description: 'Resets fillable cells or lookup filters on the active data-entry form.',
+  },
+  {
+    id: 'undo-last-action',
+    action: 'UNDO_LAST_ACTION',
+    category: 'Data Entry & Forms',
+    keys: ['Ctrl', 'Z'],
+    label: 'Undo Last Delete / Change',
+    description: 'Restores the most recently deleted row, batch delete, clear, or ledger edit.',
+  },
+  {
+    id: 'redo-last-action',
+    action: 'REDO_LAST_ACTION',
+    category: 'Data Entry & Forms',
+    keys: ['Ctrl', 'Y'],
+    label: 'Redo Last Undone Change',
+    description: 'Re-applies the last undone deletion or edit (also supports Ctrl+Shift+Z).',
   },
   {
     id: 'prev-tab',
@@ -381,6 +399,32 @@ export function resolveGlobalKeyboardShortcut(
       preventDefault: true,
       description: 'Focus Global Search Bar',
       shortcutLabel: 'Ctrl+K',
+    };
+  }
+
+  // 6b. Ctrl/Cmd + Z -> Undo Last Action (when not typing inside a text input/textarea)
+  if (!isEditable && hasPrimaryMod && !hasShift && !hasAlt && (lowerKey === 'z' || code === 'KeyZ')) {
+    return {
+      action: 'UNDO_LAST_ACTION',
+      preventDefault: true,
+      description: 'Undo last delete or change',
+      shortcutLabel: 'Ctrl+Z',
+    };
+  }
+
+  // 6c. Ctrl/Cmd + Y or Ctrl/Cmd + Shift + Z -> Redo Last Undone Action
+  if (
+    !isEditable &&
+    hasPrimaryMod &&
+    !hasAlt &&
+    ((!hasShift && (lowerKey === 'y' || code === 'KeyY')) ||
+      (hasShift && (lowerKey === 'z' || code === 'KeyZ')))
+  ) {
+    return {
+      action: 'REDO_LAST_ACTION',
+      preventDefault: true,
+      description: 'Redo last undone change',
+      shortcutLabel: hasShift ? 'Ctrl+Shift+Z' : 'Ctrl+Y',
     };
   }
 

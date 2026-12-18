@@ -4,15 +4,17 @@ import {
   PasswordResetRequest,
   ConfirmationEmailPreview,
   listRecoverableAccounts,
-  findRegisteredAccountByIdentifier,
-  createPasswordResetRequest,
   buildConfirmationEmailContent,
-  verifyPasswordResetConfirmation,
   savePendingResetRequest,
   loadPendingResetRequest,
   clearPendingResetRequest,
   maskEmailAddress,
 } from '../utils/passwordReset.ts';
+import {
+  requestServerPasswordReset,
+  verifyServerPasswordReset,
+  completeServerPasswordReset,
+} from '../utils/serverStorage.ts';
 import {
   KeyRound,
   Mail,
@@ -57,6 +59,8 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
   const [showNewPassword, setShowNewPassword] = useState<boolean>(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [isSendingEmail, setIsSendingEmail] = useState<boolean>(false);
+  const [isVerifyingCode, setIsVerifyingCode] = useState<boolean>(false);
+  const [isCompletingReset, setIsCompletingReset] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -69,16 +73,25 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const urlToken = params.get('reset_token');
-      if (urlToken && urlToken === saved.confirmToken) {
-        const result = verifyPasswordResetConfirmation(saved, { token: urlToken }, Date.now());
-        if (result.valid) {
-          savePendingResetRequest(result.updatedRequest);
-          setActiveRequest(result.updatedRequest);
-          setIdentifier(saved.account.email);
-          setStep('new_password');
-          setStatusNote(`Email confirmation verified for ${saved.account.email}.`);
-          return;
-        }
+      const urlResetId = params.get('reset_id') || saved.id;
+      if (urlToken && urlResetId) {
+        void (async () => {
+          const result = await verifyServerPasswordReset(urlResetId, { token: urlToken });
+          if (result.valid) {
+            const verifiedReq: PasswordResetRequest = {
+              ...saved,
+              id: urlResetId,
+              verified: true,
+              verifiedAtMs: result.verifiedAtMs ?? Date.now(),
+            };
+            savePendingResetRequest(verifiedReq);
+            setActiveRequest(verifiedReq);
+            setIdentifier(saved.account.email);
+            setStep('new_password');
+            setStatusNote(`Email confirmation verified for ${saved.account.email}.`);
+          }
+        })();
+        return;
       }
     }
 
@@ -118,61 +131,26 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
     setErrorMessage(null);
     setStatusNote(null);
 
-    const lookup = findRegisteredAccountByIdentifier(targetIdentifier);
-    if (!lookup.found || !lookup.account) {
-      setErrorMessage(
-        lookup.error || 'No registered account matches that email or username.'
-      );
+    const cleanIdentifier = targetIdentifier.trim();
+    if (!cleanIdentifier) {
+      setErrorMessage('Please enter your registered email address or username.');
       return;
     }
 
     setIsSendingEmail(true);
     try {
-      const request = createPasswordResetRequest({
-        account: lookup.account,
-        nowMs: Date.now(),
-      });
-
       const origin =
         typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-      const preview = buildConfirmationEmailContent(request, origin);
+      const result = await requestServerPasswordReset(cleanIdentifier, origin);
 
-      let deliveryMode: 'smtp_email' | 'confirmation_inbox' = 'confirmation_inbox';
-      let messageId = `local-${Date.now()}`;
-
-      try {
-        const res = await fetch('/api/auth/send-reset-confirmation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: request.account.email,
-            displayName: request.account.displayName,
-            username: request.account.username,
-            code: request.code,
-            confirmToken: request.confirmToken,
-            confirmUrl: preview.confirmUrl,
-            expiresAtIso: new Date(request.expiresAtMs).toISOString(),
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            ok?: boolean;
-            mode?: 'smtp_email' | 'confirmation_inbox';
-            messageId?: string;
-          };
-          if (data.mode) deliveryMode = data.mode;
-          if (data.messageId) messageId = data.messageId;
-        }
-      } catch {
-        // Fallback smoothly to confirmation_inbox when API server is unavailable
+      if (!result.ok || !result.request) {
+        setErrorMessage(
+          result.error || 'No registered account matches that email or username.'
+        );
+        return;
       }
 
-      const finalizedRequest: PasswordResetRequest = {
-        ...request,
-        deliveryMode,
-        messageId,
-      };
-
+      const finalizedRequest: PasswordResetRequest = result.request;
       savePendingResetRequest(finalizedRequest);
       setActiveRequest(finalizedRequest);
       setConfirmationCodeInput('');
@@ -194,7 +172,7 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
     await dispatchEmailConfirmation(identifier);
   };
 
-  const handleVerifyCodeSubmit = (e: React.FormEvent) => {
+  const handleVerifyCodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setStatusNote(null);
@@ -205,51 +183,66 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
       return;
     }
 
-    const verification = verifyPasswordResetConfirmation(
-      activeRequest,
-      { code: confirmationCodeInput },
-      Date.now()
-    );
+    setIsVerifyingCode(true);
+    try {
+      const verification = await verifyServerPasswordReset(activeRequest.id, {
+        code: confirmationCodeInput,
+      });
 
-    savePendingResetRequest(verification.updatedRequest);
-    setActiveRequest(verification.updatedRequest);
+      if (!verification.valid) {
+        setErrorMessage(verification.error || 'Email confirmation verification failed.');
+        return;
+      }
 
-    if (!verification.valid) {
-      setErrorMessage(verification.error || 'Email confirmation verification failed.');
-      return;
+      const verifiedRequest: PasswordResetRequest = {
+        ...activeRequest,
+        verified: true,
+        verifiedAtMs: verification.verifiedAtMs ?? Date.now(),
+      };
+      savePendingResetRequest(verifiedRequest);
+      setActiveRequest(verifiedRequest);
+      setStep('new_password');
+      setStatusNote(`Email confirmed for ${verifiedRequest.account.email}. Set your new password below.`);
+      showToast('Email confirmation verified! Enter your new password.');
+    } finally {
+      setIsVerifyingCode(false);
     }
-
-    setStep('new_password');
-    setStatusNote(`Email confirmed for ${verification.updatedRequest.account.email}. Set your new password below.`);
-    showToast('Email confirmation verified! Enter your new password.');
   };
 
-  const handleConfirmViaEmailLink = () => {
+  const handleConfirmViaEmailLink = async () => {
     setErrorMessage(null);
     setStatusNote(null);
 
-    if (!activeRequest) return;
-    const verification = verifyPasswordResetConfirmation(
-      activeRequest,
-      { token: activeRequest.confirmToken },
-      Date.now()
-    );
+    if (!activeRequest || !activeRequest.confirmToken) return;
 
-    savePendingResetRequest(verification.updatedRequest);
-    setActiveRequest(verification.updatedRequest);
+    setIsVerifyingCode(true);
+    try {
+      const verification = await verifyServerPasswordReset(activeRequest.id, {
+        token: activeRequest.confirmToken,
+      });
 
-    if (!verification.valid) {
-      setErrorMessage(verification.error || 'Email confirmation link is invalid or expired.');
-      return;
+      if (!verification.valid) {
+        setErrorMessage(verification.error || 'Email confirmation link is invalid or expired.');
+        return;
+      }
+
+      const verifiedRequest: PasswordResetRequest = {
+        ...activeRequest,
+        verified: true,
+        verifiedAtMs: verification.verifiedAtMs ?? Date.now(),
+      };
+      savePendingResetRequest(verifiedRequest);
+      setActiveRequest(verifiedRequest);
+      setConfirmationCodeInput(activeRequest.code);
+      setStep('new_password');
+      setStatusNote(`Email confirmation link verified for ${verifiedRequest.account.email}.`);
+      showToast('Email confirmation link verified!');
+    } finally {
+      setIsVerifyingCode(false);
     }
-
-    setConfirmationCodeInput(activeRequest.code);
-    setStep('new_password');
-    setStatusNote(`Email confirmation link verified for ${verification.updatedRequest.account.email}.`);
-    showToast('Email confirmation link verified!');
   };
 
-  const handleResetPasswordSubmit = (e: React.FormEvent) => {
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setStatusNote(null);
@@ -266,30 +259,46 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
       return;
     }
 
-    const res = resetAccountPasswordViaEmail(
-      activeRequest.account,
-      newPassword,
-      confirmPassword
-    );
+    setIsCompletingReset(true);
+    try {
+      const res = await completeServerPasswordReset(
+        activeRequest.id,
+        newPassword,
+        confirmPassword
+      );
 
-    if (!res.valid) {
-      setErrorMessage(res.error || 'Failed to update password.');
-      return;
+      if (!res.valid) {
+        setErrorMessage(res.error || 'Failed to update password on server.');
+        return;
+      }
+
+      // If user is currently signed in, also update in-session React state
+      if (currentUser) {
+        resetAccountPasswordViaEmail(
+          activeRequest.account,
+          newPassword,
+          confirmPassword
+        );
+      } else {
+        showToast(`Password updated on server for ${activeRequest.account.email}.`);
+      }
+
+      const completedRequest: PasswordResetRequest = {
+        ...activeRequest,
+        used: true,
+        usedAtMs: Date.now(),
+      };
+      setActiveRequest(completedRequest);
+      clearPendingResetRequest();
+      setNewPassword('');
+      setConfirmPassword('');
+      setStep('completed');
+      setStatusNote(
+        `Password reset saved on the server for ${completedRequest.account.displayName} (${completedRequest.account.email}). You can now sign in with your new password.`
+      );
+    } finally {
+      setIsCompletingReset(false);
     }
-
-    const completedRequest: PasswordResetRequest = {
-      ...activeRequest,
-      used: true,
-      usedAtMs: Date.now(),
-    };
-    setActiveRequest(completedRequest);
-    clearPendingResetRequest();
-    setNewPassword('');
-    setConfirmPassword('');
-    setStep('completed');
-    setStatusNote(
-      `Password reset completed for ${completedRequest.account.displayName} (${completedRequest.account.email}).`
-    );
   };
 
   const handleRestartFlow = () => {
@@ -576,11 +585,12 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="submit"
+                    disabled={isVerifyingCode}
                     data-testid="forget-pwd-verify-code-btn"
-                    className="px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
                     <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                    <span>Confirm Email & Continue</span>
+                    <span>{isVerifyingCode ? 'Verifying...' : 'Confirm Email & Continue'}</span>
                   </button>
 
                   <button
@@ -641,12 +651,13 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
                   <div className="pt-1">
                     <button
                       type="button"
+                      disabled={isVerifyingCode}
                       data-testid="forget-pwd-confirm-link-btn"
-                      onClick={handleConfirmViaEmailLink}
-                      className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      onClick={() => void handleConfirmViaEmailLink()}
+                      className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
                     >
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Confirm Email Verification Link</span>
+                      <span>{isVerifyingCode ? 'Verifying...' : 'Confirm Email Verification Link'}</span>
                     </button>
                   </div>
                 </div>
@@ -748,11 +759,12 @@ export const ForgetPasswordView: React.FC<ForgetPasswordViewProps> = ({
               <div className="pt-1 flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
+                  disabled={isCompletingReset}
                   data-testid="forget-pwd-reset-submit-btn"
-                  className="px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50"
                 >
                   <KeyRound className="w-4 h-4" aria-hidden="true" />
-                  <span>Reset Password</span>
+                  <span>{isCompletingReset ? 'Saving to Server...' : 'Reset Password'}</span>
                 </button>
 
                 <button

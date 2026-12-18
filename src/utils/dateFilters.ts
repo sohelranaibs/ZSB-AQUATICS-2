@@ -2,7 +2,7 @@
  * Utilities for date range filtering, presets, and consolidated financial analysis
  */
 
-import {
+import type {
   PurchaseRecord,
   PackingRecord,
   PaymentRecord,

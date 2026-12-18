@@ -3,6 +3,7 @@ import {
   BusinessDocumentRecord,
   ExternalDebtRecord,
   OtherCostRecord,
+  PackingRecord,
   PaymentRecord,
   RecurringExpenseRecord,
 } from '../types/index.ts';
@@ -19,6 +20,12 @@ import {
   generateExternalDebtSchedule,
   getFrequencyLabel,
 } from './externalDebts.ts';
+import {
+  buildExporterDueNotificationReport,
+  DEFAULT_EXPORTER_OVERDUE_DAYS,
+  ExporterDueNotificationItem,
+  ExporterDueNotificationReport,
+} from './exporterDueNotifications.ts';
 
 export const DEFAULT_MIN_TOTAL_BALANCE_THRESHOLD = 100000;
 export const DEFAULT_DOCUMENT_ALERT_WINDOW_DAYS = 30;
@@ -34,6 +41,7 @@ export const BUSINESS_DOCUMENT_CATEGORIES: readonly BusinessDocumentCategory[] =
 ] as const;
 
 export type DashboardAlertCategory =
+  | 'exporter_due'
   | 'expiring_document'
   | 'recurring_payment'
   | 'low_balance';
@@ -62,6 +70,7 @@ export interface DashboardAlertItem {
   dueDate?: string; // YYYY-MM-DD
   daysRemaining?: number; // negative = overdue/expired
   amount?: number;
+  amountRMB?: number;
   currency?: string;
   reference?: string;
   documentId?: string;
@@ -70,6 +79,8 @@ export interface DashboardAlertItem {
   recurringPaymentItem?: UpcomingRecurringPaymentItem;
   recurringExpenseRuleId?: string;
   externalDebtId?: string;
+  exporterShippingMark?: string;
+  exporterDueItem?: ExporterDueNotificationItem;
 }
 
 export interface DocumentExpiryStatusInfo {
@@ -93,6 +104,9 @@ export interface DashboardAlertsSummaryCounts {
   total: number;
   critical: number;
   warning: number;
+  exporterDue: number;
+  exporterDueTotalRMB: number;
+  exporterDueTotalBDT: number;
   expiringDocuments: number;
   recurringDeadlines: number;
   lowBalance: number;
@@ -398,6 +412,46 @@ export function evaluateRecurringPaymentDeadlineAlerts(input: {
   return alerts;
 }
 
+export function evaluateExporterDuePaymentAlerts(input: {
+  packings: PackingRecord[];
+  payments: PaymentRecord[];
+  rmbExchangeRate?: number;
+  currency?: string;
+  overdueThresholdDays?: number;
+  referenceDate?: Date;
+}): {
+  report: ExporterDueNotificationReport;
+  alerts: DashboardAlertItem[];
+} {
+  const currency = input.currency || 'TK';
+  const report = buildExporterDueNotificationReport({
+    packings: input.packings || [],
+    payments: input.payments || [],
+    rmbExchangeRate: input.rmbExchangeRate,
+    overdueThresholdDays: input.overdueThresholdDays ?? DEFAULT_EXPORTER_OVERDUE_DAYS,
+    referenceDate: input.referenceDate,
+  });
+
+  const alerts: DashboardAlertItem[] = report.items.map((item) => ({
+    id: item.id,
+    category: 'exporter_due',
+    severity: item.severity,
+    title: `${item.shippingMark} (${item.invoiceNumber})`,
+    subtitle: item.subtitle,
+    statusLabel: item.statusLabel,
+    dueDate: item.date || undefined,
+    daysRemaining: -item.daysPending,
+    amount: item.dueAmountBDT,
+    amountRMB: item.dueAmountRMB,
+    currency,
+    reference: item.invoiceNumber,
+    exporterShippingMark: item.shippingMark,
+    exporterDueItem: item,
+  }));
+
+  return { report, alerts };
+}
+
 export function evaluateTotalBalanceWarning(input: {
   totalBalance: number;
   minThreshold?: number;
@@ -544,11 +598,14 @@ export function evaluateTotalBalanceWarning(input: {
 
 export function buildDashboardAlertsReport(input: {
   documents: BusinessDocumentRecord[];
+  packings?: PackingRecord[];
   payments: PaymentRecord[];
   recurringExpenses: RecurringExpenseRecord[];
   otherCosts: OtherCostRecord[];
   externalDebts: ExternalDebtRecord[];
   totalBalance: number;
+  rmbExchangeRate?: number;
+  exporterOverdueDays?: number;
   minTotalBalanceThreshold?: number;
   documentAlertWindowDays?: number;
   recurringAlertWindowDays?: number;
@@ -558,6 +615,15 @@ export function buildDashboardAlertsReport(input: {
   const refDate = input.referenceDate ?? new Date();
   const refDateStr = toISODateString(refDate);
   const currency = input.currency || 'TK';
+
+  const exporterDueEval = evaluateExporterDuePaymentAlerts({
+    packings: input.packings || [],
+    payments: input.payments || [],
+    rmbExchangeRate: input.rmbExchangeRate,
+    currency,
+    overdueThresholdDays: input.exporterOverdueDays ?? DEFAULT_EXPORTER_OVERDUE_DAYS,
+    referenceDate: refDate,
+  });
 
   const docAlerts = evaluateExpiringDocumentAlerts(
     input.documents || [],
@@ -583,6 +649,7 @@ export function buildDashboardAlertsReport(input: {
 
   const combined: DashboardAlertItem[] = [
     ...(balanceEval.alert ? [balanceEval.alert] : []),
+    ...exporterDueEval.alerts,
     ...docAlerts,
     ...recurringAlerts,
   ];
@@ -619,6 +686,9 @@ export function buildDashboardAlertsReport(input: {
       total: combined.length,
       critical,
       warning,
+      exporterDue: exporterDueEval.alerts.length,
+      exporterDueTotalRMB: exporterDueEval.report.totalDueRMB,
+      exporterDueTotalBDT: exporterDueEval.report.totalDueBDT,
       expiringDocuments: docAlerts.length,
       recurringDeadlines: recurringAlerts.length,
       lowBalance: balanceEval.alert ? 1 : 0,

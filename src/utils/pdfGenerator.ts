@@ -73,7 +73,7 @@ export function getCachedCompanyLogoDataUrl(): string | null {
   return cachedCompanyLogoDataUrl;
 }
 
-async function ensureCompanyLogoDataUrl(): Promise<string | null> {
+export async function ensureCompanyLogoDataUrl(): Promise<string | null> {
   if (cachedCompanyLogoDataUrl) return cachedCompanyLogoDataUrl;
   const pad = resolveCompanyPadMetadata();
   if (pad.logoUrl && pad.logoUrl.startsWith('data:image/')) {
@@ -861,7 +861,8 @@ export async function exportElementToPdf(
 export async function exportElementsToCombinedPdf(
   targets: (string | HTMLElement)[],
   filename: string,
-  targetWidth: number = 760
+  targetWidth: number = 760,
+  breakBeforeFlags?: boolean[]
 ): Promise<boolean> {
   if (!targets || targets.length === 0) return false;
 
@@ -877,8 +878,10 @@ export async function exportElementsToCombinedPdf(
     const contentY = A4_PAD_CONTENT_TOP_Y_MM; // 34mm
     const printableWidth = A4_CONTENT_WIDTH_MM; // 190mm
     const printableHeight = A4_PAD_CONTENT_HEIGHT_MM; // 246.5mm
+    const samePageGapMm = 5;
 
     let pagesAdded = 0;
+    let cursorY = contentY;
     const [renderedCanvases, logoDataUrl] = await Promise.all([
       Promise.all(
         targets.map((target) =>
@@ -892,12 +895,24 @@ export async function exportElementsToCombinedPdf(
       const canvas = renderedCanvases[i];
       if (!canvas) continue;
 
-      if (pagesAdded > 0) {
-        pdf.addPage('a4', 'portrait');
-      }
-      pagesAdded++;
-
       const totalImgHeightMm = (canvas.height * printableWidth) / canvas.width;
+      const forceBreakBefore =
+        !breakBeforeFlags || i >= breakBeforeFlags.length ? true : breakBeforeFlags[i] !== false;
+
+      if (pagesAdded === 0) {
+        pagesAdded = 1;
+        cursorY = contentY;
+      } else if (
+        forceBreakBefore ||
+        totalImgHeightMm > printableHeight ||
+        cursorY + samePageGapMm + totalImgHeightMm > contentY + printableHeight
+      ) {
+        pdf.addPage('a4', 'portrait');
+        pagesAdded++;
+        cursorY = contentY;
+      } else {
+        cursorY += samePageGapMm;
+      }
 
       if (totalImgHeightMm <= printableHeight) {
         const imgData = canvas.toDataURL('image/jpeg', 0.92);
@@ -905,20 +920,23 @@ export async function exportElementsToCombinedPdf(
           imgData,
           'JPEG',
           contentX,
-          contentY,
+          cursorY,
           printableWidth,
           totalImgHeightMm,
           undefined,
           'FAST'
         );
+        cursorY += totalImgHeightMm;
       } else {
         const slicePixelHeight = (printableHeight * canvas.width) / printableWidth;
         let currentSourceY = 0;
         let subPageIndex = 0;
+        let lastSliceHeightMm = 0;
 
         while (currentSourceY < canvas.height) {
           if (subPageIndex > 0) {
             pdf.addPage('a4', 'portrait');
+            pagesAdded++;
           }
 
           const currentSlicePixels = Math.min(slicePixelHeight, canvas.height - currentSourceY);
@@ -944,6 +962,7 @@ export async function exportElementsToCombinedPdf(
 
             const sliceData = sliceCanvas.toDataURL('image/jpeg', 0.92);
             const currentSliceHeightMm = (currentSlicePixels * printableWidth) / canvas.width;
+            lastSliceHeightMm = currentSliceHeightMm;
             pdf.addImage(
               sliceData,
               'JPEG',
@@ -959,6 +978,7 @@ export async function exportElementsToCombinedPdf(
           currentSourceY += currentSlicePixels;
           subPageIndex++;
         }
+        cursorY = contentY + lastSliceHeightMm;
       }
     }
 

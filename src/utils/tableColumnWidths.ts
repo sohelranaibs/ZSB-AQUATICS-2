@@ -1,3 +1,5 @@
+import { serverStorage } from './serverStorage.ts';
+
 export const TABLE_COLUMN_WIDTHS_STORAGE_PREFIX =
   'zsb_aquatics_table_column_widths_v1::';
 
@@ -33,11 +35,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function getDefaultStorage(): StorageLike | null {
   if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+  return serverStorage;
 }
 
 /**

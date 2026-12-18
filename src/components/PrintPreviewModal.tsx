@@ -71,6 +71,21 @@ import {
   applyPrintColumnVisibilityToDom,
   scanPrintDocumentTables,
 } from '../utils/printTableDom.ts';
+import {
+  PageBreakMap,
+  buildBreakBeforeFlags,
+  buildDefaultPageBreaks,
+  computeCollectionPageNumbers,
+  countActivePageBreaks,
+  hasPageBreakBefore,
+  setAllPageBreaks,
+  togglePageBreakForKey,
+} from '../utils/printPageBreaks.ts';
+import {
+  PrintPageBreakDivider,
+  PrintPageBreakToolbarButton,
+} from './PrintPageBreakControls.tsx';
+import { serverStorage } from '../utils/serverStorage.ts';
 
 export const PrintPreviewModal: React.FC = () => {
   const {
@@ -97,13 +112,71 @@ export const PrintPreviewModal: React.FC = () => {
   const [hiddenColumnIds, setHiddenColumnIds] = useState<string[]>([]);
   const [activeColumnSignature, setActiveColumnSignature] = useState<string>('');
   const [headerFooterConfig, setHeaderFooterConfig] = useState<PrintHeaderFooterConfig>(() =>
-    loadPrintHeaderFooterConfig(typeof window !== 'undefined' ? window.localStorage : null)
+    loadPrintHeaderFooterConfig(typeof window !== 'undefined' ? serverStorage : null)
   );
   const [printCurrentPageOnly, setPrintCurrentPageOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageBreaks, setPageBreaks] = useState<PageBreakMap>({});
+  const [isCustomizingPageBreaks, setIsCustomizingPageBreaks] = useState(false);
   const ITEMS_PER_PAGE = 10;
 
   const deduplicateBatchSlipTables = printModalData.type === 'batch_payment_slips';
+
+  const collectionItemKeys = useMemo<string[]>(() => {
+    if (
+      printModalData.type === 'batch_payment_slips' &&
+      Array.isArray(printModalData.data?.records)
+    ) {
+      return printModalData.data.records.map(
+        (pm: PaymentRecord, idx: number) => String(pm.id || `slip-${idx}`)
+      );
+    }
+    if (
+      printModalData.type === 'global_view_table' &&
+      Array.isArray(printModalData.data?.sections)
+    ) {
+      return printModalData.data.sections.map(
+        (section: { id?: string }, idx: number) => String(section.id || `section-${idx}`)
+      );
+    }
+    return [];
+  }, [printModalData.type, printModalData.data]);
+
+  const collectionKeysSignature = collectionItemKeys.join('||');
+
+  useEffect(() => {
+    if (!printModalData.isOpen) {
+      setIsCustomizingPageBreaks(false);
+      setPageBreaks({});
+      return;
+    }
+    setIsCustomizingPageBreaks(false);
+    setPageBreaks(buildDefaultPageBreaks(collectionItemKeys, true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printModalData.isOpen, printModalData.type, collectionKeysSignature]);
+
+  const collectionPageNumbers = useMemo(
+    () => computeCollectionPageNumbers(collectionItemKeys, pageBreaks, true),
+    [collectionItemKeys, pageBreaks]
+  );
+
+  const activePageBreakCount = useMemo(
+    () => countActivePageBreaks(collectionItemKeys, pageBreaks, true),
+    [collectionItemKeys, pageBreaks]
+  );
+
+  const estimatedCollectionPages =
+    collectionPageNumbers.length > 0
+      ? collectionPageNumbers[collectionPageNumbers.length - 1]
+      : 1;
+
+  const handleTogglePageBreak = (targetKey: string) => {
+    setPageBreaks((prev) => togglePageBreakForKey(collectionItemKeys, prev, targetKey, true));
+  };
+
+  const handleSetAllPageBreaks = (enabled: boolean) => {
+    setPageBreaks(setAllPageBreaks(collectionItemKeys, enabled));
+  };
 
   useEffect(() => {
     if (!printModalData.isOpen) {
@@ -211,7 +284,7 @@ export const PrintPreviewModal: React.FC = () => {
 
   const handleHeaderFooterConfigChange = (next: PrintHeaderFooterConfig) => {
     setHeaderFooterConfig(next);
-    savePrintHeaderFooterConfig(next, typeof window !== 'undefined' ? window.localStorage : null);
+    savePrintHeaderFooterConfig(next, typeof window !== 'undefined' ? serverStorage : null);
   };
 
   const isHeaderFooterCustomized = isPrintHeaderFooterCustomized(headerFooterConfig);
@@ -332,7 +405,8 @@ export const PrintPreviewModal: React.FC = () => {
       if (type === 'batch_payment_slips') {
         const recs = data?.records || [];
         const slipElementIds = recs.map((_: any, idx: number) => `batch-modal-slip-${idx}`);
-        success = await exportElementsToCombinedPdf(slipElementIds, filename, 800);
+        const breakFlags = buildBreakBeforeFlags(collectionItemKeys, pageBreaks, true);
+        success = await exportElementsToCombinedPdf(slipElementIds, filename, 800, breakFlags);
       } else {
         success = await exportElementToPdf('printable-document', filename);
       }
@@ -801,6 +875,7 @@ export const PrintPreviewModal: React.FC = () => {
           <div
             id="printable-document"
             ref={printableDocRef}
+            data-print-collection={type === 'batch_payment_slips' ? 'true' : undefined}
             className="zsb-print-paper relative mx-auto w-full max-w-[760px] bg-white shadow-2xl rounded-sm border border-slate-300 p-3.5 sm:p-7 space-y-4 sm:space-y-5 text-slate-900 print:shadow-none overflow-hidden"
             style={{ backgroundColor: '#ffffff', color: '#000000', position: 'relative' }}
           >
@@ -1969,8 +2044,11 @@ export const PrintPreviewModal: React.FC = () => {
 
           {/* Type 4B: Batch Payment Slips Combined Export */}
           {type === 'batch_payment_slips' && data?.records && (
-            <div className="space-y-8" data-testid="batch-payment-slips-preview">
-              <div className="p-3 bg-purple-50 rounded border border-purple-200 text-xs flex flex-wrap justify-between items-center gap-2 print:hidden">
+            <div className="space-y-5" data-testid="batch-payment-slips-preview">
+              <div
+                data-export-ignore="true"
+                className="p-3 bg-purple-50 rounded border border-purple-200 text-xs flex flex-wrap justify-between items-center gap-2 print:hidden"
+              >
                 <div>
                   <span className="font-bold text-purple-950 uppercase">
                     Batch Payment Slips Combined Export:
@@ -1979,28 +2057,67 @@ export const PrintPreviewModal: React.FC = () => {
                     {data.records.length} Payment Documents
                   </span>
                 </div>
-                <div className="text-[11px] text-purple-800">
-                  Each selected voucher is exported on an independent page with full ledger &amp; signature blocks.
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] text-purple-800">
+                    {activePageBreakCount === Math.max(0, data.records.length - 1)
+                      ? 'Each selected voucher starts on a fresh page.'
+                      : `Custom layout · ${estimatedCollectionPages} ${
+                          estimatedCollectionPages === 1 ? 'page' : 'pages'
+                        }`}
+                  </span>
+                  {data.records.length > 1 && (
+                    <PrintPageBreakToolbarButton
+                      totalItems={data.records.length}
+                      activeBreaks={activePageBreakCount}
+                      estimatedPages={estimatedCollectionPages}
+                      isCustomizing={isCustomizingPageBreaks}
+                      onToggleCustomize={() => setIsCustomizingPageBreaks((prev) => !prev)}
+                      onSetAllBreaks={handleSetAllPageBreaks}
+                    />
+                  )}
                 </div>
               </div>
 
-              {data.records.map((pm: PaymentRecord, idx: number) => (
-                <div key={pm.id || idx} className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 px-1 print:hidden">
-                    <span className="uppercase tracking-wider">
-                      Slip {idx + 1} of {data.records.length}
-                    </span>
-                    <span className="font-mono text-purple-900 font-bold">{pm.invoiceNumber}</span>
-                  </div>
-                  <PaymentSlipPrintCard
-                    id={`batch-modal-slip-${idx}`}
-                    payment={pm}
-                    companyProfile={companyProfile}
-                    pageNumber={idx + 1}
-                    totalPages={data.records.length}
-                  />
-                </div>
-              ))}
+              {data.records.map((pm: PaymentRecord, idx: number) => {
+                const itemKey = collectionItemKeys[idx] ?? String(pm.id || `slip-${idx}`);
+                const breakBefore = hasPageBreakBefore(collectionItemKeys, pageBreaks, idx, true);
+                const slipPageNumber = collectionPageNumbers[idx] ?? idx + 1;
+                return (
+                  <React.Fragment key={pm.id || idx}>
+                    {idx > 0 && (
+                      <PrintPageBreakDivider
+                        index={idx}
+                        hasBreak={breakBefore}
+                        pageNumber={slipPageNumber}
+                        isCustomizing={isCustomizingPageBreaks}
+                        onToggle={() => handleTogglePageBreak(itemKey)}
+                      />
+                    )}
+                    <div
+                      data-print-collection-item="true"
+                      data-print-page-break={idx > 0 ? (breakBefore ? 'before' : 'none') : undefined}
+                      className="space-y-2 zsb-print-section"
+                    >
+                      <div
+                        data-export-ignore="true"
+                        className="flex items-center justify-between text-[11px] font-bold text-slate-500 px-1 print:hidden"
+                      >
+                        <span className="uppercase tracking-wider">
+                          Slip {idx + 1} of {data.records.length}
+                        </span>
+                        <span className="font-mono text-purple-900 font-bold">{pm.invoiceNumber}</span>
+                      </div>
+                      <PaymentSlipPrintCard
+                        id={`batch-modal-slip-${idx}`}
+                        payment={pm}
+                        companyProfile={companyProfile}
+                        pageNumber={slipPageNumber}
+                        totalPages={estimatedCollectionPages}
+                      />
+                    </div>
+                  </React.Fragment>
+                );
+              })}
             </div>
           )}
 
@@ -2284,7 +2401,14 @@ export const PrintPreviewModal: React.FC = () => {
 
           {/* Type 5B: Global View Table Report */}
           {type === 'global_view_table' && data && (
-            <GlobalViewTablePrintBody report={data} />
+            <GlobalViewTablePrintBody
+              report={data}
+              pageBreaks={pageBreaks}
+              isCustomizingPageBreaks={isCustomizingPageBreaks}
+              onToggleCustomizePageBreaks={() => setIsCustomizingPageBreaks((prev) => !prev)}
+              onToggleSectionPageBreak={handleTogglePageBreak}
+              onSetAllSectionPageBreaks={handleSetAllPageBreaks}
+            />
           )}
 
           {/* Type 5C: Monthly Inventory Mortality Report */}

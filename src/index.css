@@ -6,8 +6,8 @@
   --zsb-subsurface: #f8fafc;
   --zsb-gold-border: #cbd8e6;
   --zsb-border: #cbd8e6;
-  --zsb-sidebar-bg: #273e56;
-  --zsb-sidebar-border: #1e3247;
+  --zsb-sidebar-bg: #1f3348;
+  --zsb-sidebar-border: #172738;
   --zsb-btn-bg: #fbbf24;
   --zsb-btn-hover: #f59e0b;
   --zsb-teal: #fbbf24;
@@ -19,6 +19,22 @@
   --zsb-chart-royal: #1d6ce0;
   --zsb-chart-cyan: #089bc4;
   --zsb-chart-steel: #5685bd;
+
+  /* Standardized Global Button Size & Typography System */
+  --zsb-btn-height: 2.25rem;            /* 36px — uniform standard action & sidebar button height */
+  --zsb-btn-height-compact: 2rem;       /* 32px — header ribbon & table cell button height */
+  --zsb-btn-height-mobile: 2.5rem;      /* 40px — touch-friendly mobile action button height */
+  --zsb-btn-padding-x: 0.9rem;          /* 14.4px — balanced horizontal capsule padding */
+  --zsb-btn-padding-x-compact: 0.7rem;  /* 11.2px — compact horizontal capsule padding */
+  --zsb-btn-gap: 0.45rem;               /* 7.2px — uniform icon-to-label spacing */
+  --zsb-btn-font-size: 0.75rem;         /* 12px — standardized button label text size */
+  --zsb-btn-font-size-compact: 0.6875rem; /* 11px — compact header & table button text size */
+  --zsb-btn-font-weight: 700;           /* 700 — uniform crisp bold button typography */
+  --zsb-btn-line-height: 1.15;          /* 1.15 — optically centered single-line height */
+  --zsb-btn-letter-spacing: 0.03em;     /* 0.03em — balanced uppercase legibility */
+  --zsb-btn-medallion: 1.5rem;          /* 24px — fixed circular icon medallion diameter */
+  --zsb-btn-medallion-compact: 1.25rem; /* 20px — compact circular icon medallion diameter */
+  --zsb-btn-icon-only: 1.875rem;        /* 30px — uniform icon-only circular button size */
 }
 
 @layer base {
@@ -34,13 +50,17 @@
     @apply antialiased font-sans selection:bg-blue-100 selection:text-slate-950;
   }
 
-  button:not([data-testid^="calendar-day-"]):not([data-testid^="bangla-day-"]):not([data-testid^="bangla-festival-"]):not([data-testid^="db-cell-trigger-"]):not([data-mobile-chrome-btn="true"]) {
+  button:not([data-testid^="calendar-day-"]):not([data-testid^="bangla-day-"]):not([data-testid^="bangla-festival-"]):not([data-testid^="db-cell-trigger-"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]) {
     background-color: #fbbf24;
     background-image: linear-gradient(180deg, #ffba55 0%, #f7941d 52%, #e67b08 100%);
     color: #000000;
     text-transform: uppercase;
-    padding: 0.35rem 0.85rem;
+    padding: 0.35rem var(--zsb-btn-padding-x);
     border-radius: 9999px;
+    font-size: var(--zsb-btn-font-size);
+    font-weight: var(--zsb-btn-font-weight);
+    line-height: var(--zsb-btn-line-height);
+    letter-spacing: var(--zsb-btn-letter-spacing);
   }
 
   th,
@@ -69,8 +89,8 @@
 
 /* ============================================================================
    UNIFIED 3D GOLDEN-ORANGE CAPSULE & CONCAVE SILVER MEDALLION BUTTON SYSTEM
-   Matches reference tactile pill: glossy golden-orange body + crisp black text
-   + protruding concave silver-white circular icon medallion on the left.
+   Standardized button heights, paddings, icon medallion diameters, and crisp
+   button typography across every sheet, form, toolbar, sidebar, and modal.
    ============================================================================ */
 .zsb-teal-cta,
 .zsb-aqua-cta {
@@ -80,7 +100,12 @@
   text-transform: uppercase !important;
   border: 1.5px solid #f7a638 !important;
   border-radius: 9999px !important;
-  font-weight: 700;
+  min-height: var(--zsb-btn-height) !important;
+  padding: 0.35rem var(--zsb-btn-padding-x) !important;
+  font-size: var(--zsb-btn-font-size) !important;
+  font-weight: var(--zsb-btn-font-weight) !important;
+  line-height: var(--zsb-btn-line-height) !important;
+  letter-spacing: var(--zsb-btn-letter-spacing) !important;
   text-shadow: none !important;
   box-shadow:
     inset 0 2px 3px rgba(255, 250, 235, 0.72),
@@ -97,10 +122,10 @@
   color: #000000 !important;
 }
 
-button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))),
-[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))),
-[type="submit"]:not(:where([data-mobile-chrome-btn="true"], :has(img))),
-[type="reset"]:not(:where([data-mobile-chrome-btn="true"], :has(img))) {
+button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))),
+[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))),
+[type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))),
+[type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))) {
   background-color: #fbbf24 !important;
   background-image: linear-gradient(180deg, #ffba55 0%, #f7941d 52%, #e67b08 100%) !important;
   color: #000000 !important;
@@ -116,10 +141,106 @@ button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day
   overflow: visible !important;
 }
 
-button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))):hover:not(:disabled),
-[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))):hover:not(:disabled),
-[type="submit"]:not(:where([data-mobile-chrome-btn="true"], :has(img))):hover:not(:disabled),
-[type="reset"]:not(:where([data-mobile-chrome-btn="true"], :has(img))):hover:not(:disabled) {
+/* Standardized Size & Typography for All Single-Line Action & Navigation Buttons */
+:is(
+  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [data-testid^="clear-scope-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [data-testid^="clear-scope-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p)))
+) {
+  min-height: var(--zsb-btn-height) !important;
+  padding: 0.3rem var(--zsb-btn-padding-x) !important;
+  font-size: var(--zsb-btn-font-size) !important;
+  font-weight: var(--zsb-btn-font-weight) !important;
+  line-height: var(--zsb-btn-line-height) !important;
+  letter-spacing: var(--zsb-btn-letter-spacing) !important;
+  white-space: nowrap !important;
+  align-items: center !important;
+  gap: var(--zsb-btn-gap) !important;
+  vertical-align: middle;
+}
+
+/* Neutralize inconsistent Tailwind space-x-* child margins so uniform gap controls icon-to-text spacing */
+:is(
+  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [data-testid^="clear-scope-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [data-testid^="clear-scope-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p)))
+) > :not([hidden]) ~ :not([hidden]):not(.ml-auto) {
+  margin-left: 0 !important;
+}
+
+/* Uniform Button Label Typography on Nested Spans / Text Nodes */
+:is(
+  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [data-testid^="clear-scope-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [data-testid^="clear-scope-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p)))
+) :is(span, strong, b):not(.zsb-touch-ripple-host):not(.zsb-touch-ripple-wave):not(.tabular-nums) {
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  line-height: inherit !important;
+  letter-spacing: inherit !important;
+}
+
+/* Numeric count badges inside buttons stay cleanly proportioned and tabular-aligned */
+:is(aside, main, header) button:not([data-mobile-chrome-btn="true"]) span.tabular-nums {
+  font-size: 0.6875rem !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  letter-spacing: 0.02em !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Preserve readable multi-line Sheet Directory / Scope Selection tile cards */
+button:is(:has(p), [data-testid^="clear-scope-"]) {
+  border-radius: 0.875rem !important;
+  padding: 0.875rem 1rem !important;
+  white-space: normal !important;
+  min-height: auto !important;
+  text-align: left !important;
+}
+
+button:is(:has(p), [data-testid^="clear-scope-"]) p {
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  text-transform: none !important;
+}
+
+/* Compact Standardized Tier: Top Header Ribbon, Table Cells & Floating Quickbar */
+:is(header, table td, table th, [data-testid="floating-display-quickbar"]) :is(
+  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p))),
+  [type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img), :has(p)))
+) {
+  min-height: var(--zsb-btn-height-compact) !important;
+  padding: 0.2rem var(--zsb-btn-padding-x-compact) !important;
+  font-size: var(--zsb-btn-font-size-compact) !important;
+  gap: 0.375rem !important;
+}
+
+/* Sidebar Navigation Capsules: Uniform Height, Alignment & Crisp 12px Labels */
+aside nav button:not([data-mobile-chrome-btn="true"]),
+aside button[data-testid="sidebar-logout-btn"],
+aside button[data-testid^="sidebar-mini-"] {
+  min-height: var(--zsb-btn-height) !important;
+  padding: 0.3rem 0.8rem !important;
+  font-size: var(--zsb-btn-font-size) !important;
+  font-weight: var(--zsb-btn-font-weight) !important;
+  line-height: var(--zsb-btn-line-height) !important;
+  letter-spacing: var(--zsb-btn-letter-spacing) !important;
+}
+
+aside button[data-testid^="sidebar-mini-"] {
+  padding: 0.25rem 0.35rem !important;
+}
+
+button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):hover:not(:disabled),
+[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):hover:not(:disabled),
+[type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):hover:not(:disabled),
+[type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):hover:not(:disabled) {
   background-color: #f59e0b !important;
   background-image: linear-gradient(180deg, #ffc66b 0%, #fb9c24 52%, #ec840c 100%) !important;
   border-color: #fde68a !important;
@@ -132,10 +253,10 @@ button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day
   filter: none !important;
 }
 
-button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))):disabled,
-[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))):disabled,
-[type="submit"]:not(:where([data-mobile-chrome-btn="true"], :has(img))):disabled,
-[type="reset"]:not(:where([data-mobile-chrome-btn="true"], :has(img))):disabled {
+button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):disabled,
+[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):disabled,
+[type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):disabled,
+[type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))):disabled {
   background-color: #fbbf24 !important;
   background-image: linear-gradient(180deg, #ffca7a 0%, #f5a642 52%, #e68c24 100%) !important;
   color: #000000 !important;
@@ -143,13 +264,19 @@ button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day
   opacity: 0.75 !important;
 }
 
-button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse),
-[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse),
-[type="submit"]:not(:where([data-mobile-chrome-btn="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse),
-[type="reset"]:not(:where([data-mobile-chrome-btn="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse) {
+button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse):not(p),
+[type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse):not(p),
+[type="submit"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse):not(p),
+[type="reset"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))) *:not(svg):not(path):not(circle):not(rect):not(line):not(polyline):not(polygon):not(ellipse):not(p) {
   color: #000000 !important;
   text-shadow: none !important;
   text-transform: uppercase !important;
+}
+
+button:is(:has(p), [data-testid^="clear-scope-"]) p {
+  color: #000000 !important;
+  text-shadow: none !important;
+  text-transform: none !important;
 }
 
 button:not(:has(img)):not([data-mobile-chrome-btn="true"]).zsb-golden-brand,
@@ -200,37 +327,45 @@ button[role="switch"][aria-checked="false"] > span {
   background-color: #475569 !important;
 }
 
-/* Protruding 3D Concave Silver-White Circular Icon Medallion (primary icon inside labeled buttons) */
+/* Standardized Fixed-Diameter 3D Concave Silver-White Circular Icon Medallion */
 :is(
-  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], .zsb-help-icon-btn, .zsb-clear-icon-btn, :has(img))),
-  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], .zsb-help-icon-btn, .zsb-clear-icon-btn, :has(img))),
-  [type="submit"]:not([data-mobile-chrome-btn="true"]),
-  [type="reset"]:not([data-mobile-chrome-btn="true"])
+  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], .zsb-help-icon-btn, .zsb-clear-icon-btn, :has(img), :has(p))),
+  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], .zsb-help-icon-btn, .zsb-clear-icon-btn, :has(img), :has(p))),
+  [type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]),
+  [type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"])
 ) svg.lucide:first-of-type {
   order: -1 !important;
-  box-sizing: content-box !important;
-  padding: 0.36em !important;
-  margin: -0.18em 0.32em -0.18em -0.28em !important;
+  box-sizing: border-box !important;
+  width: var(--zsb-btn-medallion) !important;
+  height: var(--zsb-btn-medallion) !important;
+  min-width: var(--zsb-btn-medallion) !important;
+  min-height: var(--zsb-btn-medallion) !important;
+  padding: 4px !important;
+  margin: 0 0 0 -0.35rem !important;
   border-radius: 9999px !important;
   background-color: #eef2f9 !important;
   background-image: radial-gradient(circle at 68% 68%, #ffffff 0%, #f4f6fb 48%, #d2d9ec 84%, #bdc6de 100%) !important;
-  border: 2px solid #ffffff !important;
+  border: 1.75px solid #ffffff !important;
   box-shadow:
-    inset 3px 3px 6px rgba(100, 116, 139, 0.4),
-    inset -2px -2px 5px rgba(255, 255, 255, 0.98),
-    0 3px 8px rgba(15, 23, 42, 0.26),
+    inset 2.5px 2.5px 5px rgba(100, 116, 139, 0.38),
+    inset -2px -2px 4px rgba(255, 255, 255, 0.98),
+    0 2px 6px rgba(15, 23, 42, 0.24),
     0 0 0 1px rgba(203, 213, 225, 0.78) !important;
   flex-shrink: 0 !important;
   position: relative;
   z-index: 2;
 }
 
-/* Trailing secondary chevrons/icons inside multi-icon buttons stay crisp black & unboxed */
+/* Trailing secondary chevrons/icons inside multi-icon buttons stay crisp black, unboxed & uniform */
 html body :is(
-  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img))),
-  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], :has(img)))
+  button:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img))),
+  [type="button"]:not(:where([data-testid^="db-cell-trigger-"], [data-testid^="calendar-day-"], [data-testid^="bangla-day-"], [data-testid^="bangla-festival-"], [role="switch"], [data-mobile-chrome-btn="true"], [data-print-break-control="true"], :has(img)))
 ) svg.lucide.lucide.lucide:not(:first-of-type) {
   order: 99 !important;
+  width: 0.875rem !important;
+  height: 0.875rem !important;
+  min-width: 0.875rem !important;
+  min-height: 0.875rem !important;
   background: transparent !important;
   background-image: none !important;
   border: none !important;
@@ -238,15 +373,23 @@ html body :is(
   padding: 0 !important;
   margin: 0 !important;
   color: #000000 !important;
+  flex-shrink: 0 !important;
 }
 
-/* Stacked sidebar & compact header buttons use tighter vertical medallion overlap for slim capsule height */
-:is(aside, header) :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([data-mobile-chrome-btn="true"])) svg.lucide:first-of-type {
-  padding: 0.28em !important;
-  margin: -0.32em 0.24em -0.32em -0.22em !important;
+/* Compact Header & Table Buttons use matching 20px fixed-diameter icon medallions */
+:is(header, table td, table th, [data-testid="floating-display-quickbar"]) :is(
+  button:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], .zsb-help-icon-btn, .zsb-clear-icon-btn, :has(img))),
+  [type="button"]:not(:where([data-mobile-chrome-btn="true"], [data-print-break-control="true"], .zsb-help-icon-btn, .zsb-clear-icon-btn, :has(img)))
+) svg.lucide:first-of-type {
+  width: var(--zsb-btn-medallion-compact) !important;
+  height: var(--zsb-btn-medallion-compact) !important;
+  min-width: var(--zsb-btn-medallion-compact) !important;
+  min-height: var(--zsb-btn-medallion-compact) !important;
+  padding: 3px !important;
+  margin: 0 0 0 -0.25rem !important;
 }
 
-/* Icon-only compact/circular buttons keep their concave silver-white medallion centered without negative offset */
+/* Icon-only compact/circular buttons: exact standardized 30px circle with centered medallion */
 html body :is(
   button.zsb-clear-icon-btn,
   button.zsb-help-icon-btn,
@@ -259,19 +402,23 @@ html body :is(
   button[data-testid="dashboard-calendar-next-btn"],
   button[data-testid="sidebar-collapse-btn"],
   button[data-testid="sidebar-expand-btn"],
+  button[data-testid="ribbon-sidebar-toggle-btn"],
   button[class*="w-5"][class*="h-5"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-6"][class*="h-6"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-7"][class*="h-7"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-8"][class*="h-8"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-9"][class*="h-9"]:not([data-mobile-chrome-btn="true"]),
-  button:has(> svg.lucide:only-child):not(:has(span, div)):not([class*="px-"]):not([data-mobile-chrome-btn="true"])
+  button:has(> svg.lucide:only-child):not(:has(span, div)):not([class*="px-"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn])
 ) {
   padding: 2px !important;
+  gap: 0 !important;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto !important;
-  min-width: fit-content !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: var(--zsb-btn-icon-only) !important;
+  height: var(--zsb-btn-icon-only) !important;
+  min-width: var(--zsb-btn-icon-only) !important;
+  min-height: var(--zsb-btn-icon-only) !important;
 }
 
 html body :is(
@@ -286,29 +433,47 @@ html body :is(
   button[data-testid="dashboard-calendar-next-btn"],
   button[data-testid="sidebar-collapse-btn"],
   button[data-testid="sidebar-expand-btn"],
+  button[data-testid="ribbon-sidebar-toggle-btn"],
   button[class*="w-5"][class*="h-5"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-6"][class*="h-6"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-7"][class*="h-7"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-8"][class*="h-8"]:not([data-mobile-chrome-btn="true"]),
   button[class*="w-9"][class*="h-9"]:not([data-mobile-chrome-btn="true"]),
-  button:has(> svg.lucide:only-child):not(:has(span, div)):not([class*="px-"]):not([data-mobile-chrome-btn="true"])
+  button:has(> svg.lucide:only-child):not(:has(span, div)):not([class*="px-"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn])
 ) svg.lucide {
+  width: 1.45rem !important;
+  height: 1.45rem !important;
+  min-width: 1.45rem !important;
+  min-height: 1.45rem !important;
+  box-sizing: border-box !important;
   margin: 0 !important;
-  padding: 0.28em !important;
+  padding: 3.5px !important;
   border-width: 1.5px !important;
 }
 
-/* Inline input clear icon button */
-button.zsb-clear-icon-btn {
+/* Inline input clear icon button (compact micro-circle inside text fields) */
+html body button.zsb-clear-icon-btn {
   background-color: #fbbf24 !important;
   background-image: linear-gradient(180deg, #ffba55 0%, #f7941d 100%) !important;
   border: 1.5px solid #f7a638 !important;
   color: #000000 !important;
   padding: 1.5px !important;
+  width: 1.375rem !important;
+  height: 1.375rem !important;
+  min-width: 1.375rem !important;
+  min-height: 1.375rem !important;
   border-radius: 9999px !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+html body button.zsb-clear-icon-btn svg.lucide {
+  width: 1rem !important;
+  height: 1rem !important;
+  min-width: 1rem !important;
+  min-height: 1rem !important;
+  padding: 2px !important;
 }
 
 button.zsb-clear-icon-btn:hover:not(:disabled) {
@@ -329,24 +494,26 @@ button[data-testid^="db-cell-trigger-"] {
   padding: 0.125rem !important;
 }
 
-/* Compact circular help icon trigger (overrides global base button padding) */
-button.zsb-help-icon-btn {
+/* Compact circular help icon trigger (overrides global base button sizing) */
+html body button.zsb-help-icon-btn {
   padding: 1px !important;
   border-radius: 9999px !important;
-  width: 1.25rem !important;
-  height: 1.25rem !important;
-  min-width: 1.25rem !important;
-  min-height: 1.25rem !important;
+  width: 1.375rem !important;
+  height: 1.375rem !important;
+  min-width: 1.375rem !important;
+  min-height: 1.375rem !important;
   background-color: #fbbf24 !important;
   background-image: linear-gradient(180deg, #ffba55 0%, #f7941d 100%) !important;
   border: 1.5px solid #f7a638 !important;
   color: #000000 !important;
 }
 
-button.zsb-help-icon-btn svg {
-  width: 0.72rem !important;
-  height: 0.72rem !important;
-  padding: 0.12rem !important;
+html body button.zsb-help-icon-btn svg {
+  width: 0.95rem !important;
+  height: 0.95rem !important;
+  min-width: 0.95rem !important;
+  min-height: 0.95rem !important;
+  padding: 2px !important;
   flex-shrink: 0;
 }
 
@@ -412,16 +579,16 @@ button.zsb-help-icon-btn svg {
 }
 
 /* Clicked / Active / Pressed State for ALL Buttons -> Distinct Pressed Depth + Bright Rim + Crisp Black Text */
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not(:has(> img))[data-zsb-clicked="true"]:not(:disabled),
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not(:has(> img))[aria-pressed="true"]:not(:disabled),
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not(:has(> img)):active:not(:disabled),
-[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not(:has(> img))[data-zsb-clicked="true"]:not(:disabled),
-[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not(:has(> img))[aria-pressed="true"]:not(:disabled),
-[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not(:has(> img)):active:not(:disabled),
-[type="submit"]:not([data-mobile-chrome-btn="true"])[data-zsb-clicked="true"]:not(:disabled),
-[type="submit"]:not([data-mobile-chrome-btn="true"]):active:not(:disabled),
-[type="reset"]:not([data-mobile-chrome-btn="true"])[data-zsb-clicked="true"]:not(:disabled),
-[type="reset"]:not([data-mobile-chrome-btn="true"]):active:not(:disabled),
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):not(:has(> img))[data-zsb-clicked="true"]:not(:disabled),
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):not(:has(> img))[aria-pressed="true"]:not(:disabled),
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):not(:has(> img)):active:not(:disabled),
+[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):not(:has(> img))[data-zsb-clicked="true"]:not(:disabled),
+[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):not(:has(> img))[aria-pressed="true"]:not(:disabled),
+[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):not(:has(> img)):active:not(:disabled),
+[type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn])[data-zsb-clicked="true"]:not(:disabled),
+[type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn]):active:not(:disabled),
+[type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn])[data-zsb-clicked="true"]:not(:disabled),
+[type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn]):active:not(:disabled),
 .packing-ledger-plain-table button:not([data-testid^="db-cell-trigger-"])[data-zsb-clicked="true"]:not(:disabled),
 .packing-ledger-plain-table button:not([data-testid^="db-cell-trigger-"]):active:not(:disabled) {
   background-color: #f59e0b !important;
@@ -435,7 +602,7 @@ button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]
   filter: none !important;
 }
 
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"])[aria-current="page"]:not(:disabled) {
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn])[aria-current="page"]:not(:disabled) {
   background-color: #f59e0b !important;
   background-image: linear-gradient(180deg, #ffbe5c 0%, #f58a12 52%, #dc6e04 100%) !important;
   color: #000000 !important;
@@ -446,17 +613,17 @@ button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]
     0 4px 12px rgba(15, 23, 42, 0.35) !important;
 }
 
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"])[aria-pressed="true"]:not(:disabled) *:not(svg):not(svg *),
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"])[aria-current="page"]:not(:disabled) *:not(svg):not(svg *),
-button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):active:not(:disabled) *:not(svg):not(svg *),
-[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
-[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"])[aria-pressed="true"]:not(:disabled) *:not(svg):not(svg *),
-[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):active:not(:disabled) *:not(svg):not(svg *),
-[type="submit"]:not([data-mobile-chrome-btn="true"])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
-[type="submit"]:not([data-mobile-chrome-btn="true"]):active:not(:disabled) *:not(svg):not(svg *),
-[type="reset"]:not([data-mobile-chrome-btn="true"])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
-[type="reset"]:not([data-mobile-chrome-btn="true"]):active:not(:disabled) *:not(svg):not(svg *) {
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn])[aria-pressed="true"]:not(:disabled) *:not(svg):not(svg *),
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn])[aria-current="page"]:not(:disabled) *:not(svg):not(svg *),
+button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):active:not(:disabled) *:not(svg):not(svg *),
+[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
+[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn])[aria-pressed="true"]:not(:disabled) *:not(svg):not(svg *),
+[type="button"]:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([role="switch"]):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]):active:not(:disabled) *:not(svg):not(svg *),
+[type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
+[type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn]):active:not(:disabled) *:not(svg):not(svg *),
+[type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn])[data-zsb-clicked="true"]:not(:disabled) *:not(svg):not(svg *),
+[type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not([data-landing-btn]):active:not(:disabled) *:not(svg):not(svg *) {
   color: #000000 !important;
   text-shadow: none !important;
 }
@@ -795,11 +962,11 @@ html body :where(
 }
 
 /* Reclaim crisp jewel-tone icons inside buttons even when the button sits inside a dark gradient modal header */
-html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([data-mobile-chrome-btn="true"]), [type="submit"]:not([data-mobile-chrome-btn="true"]), [type="reset"]:not([data-mobile-chrome-btn="true"])) svg.lucide.lucide.lucide.lucide {
+html body :is(button:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="button"]:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn]), [type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn])) svg.lucide.lucide.lucide.lucide {
   color: #1d4ed8 !important;
 }
 
-html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([data-mobile-chrome-btn="true"]), [type="submit"]:not([data-mobile-chrome-btn="true"]), [type="reset"]:not([data-mobile-chrome-btn="true"])) svg.lucide.lucide.lucide.lucide:is(
+html body :is(button:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="button"]:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn]), [type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn])) svg.lucide.lucide.lucide.lucide:is(
   .lucide-trash-2, .lucide-log-out, .lucide-x, .lucide-alert-circle,
   .lucide-circle-alert, .lucide-alert-triangle, .lucide-triangle-alert,
   .lucide-shield-alert, .lucide-minus, .lucide-minus-circle, .lucide-zoom-out
@@ -807,26 +974,26 @@ html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([
   color: #be123c !important;
 }
 
-html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([data-mobile-chrome-btn="true"]), [type="submit"]:not([data-mobile-chrome-btn="true"]), [type="reset"]:not([data-mobile-chrome-btn="true"])) svg.lucide.lucide.lucide.lucide:is(
+html body :is(button:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="button"]:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn]), [type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn])) svg.lucide.lucide.lucide.lucide:is(
   .lucide-plus, .lucide-plus-circle, .lucide-save, .lucide-check,
   .lucide-check-circle, .lucide-check-circle-2, .lucide-circle-check, .lucide-upload
 ) {
   color: #047857 !important;
 }
 
-html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([data-mobile-chrome-btn="true"]), [type="submit"]:not([data-mobile-chrome-btn="true"]), [type="reset"]:not([data-mobile-chrome-btn="true"])) svg.lucide.lucide.lucide.lucide:is(
+html body :is(button:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="button"]:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn]), [type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn])) svg.lucide.lucide.lucide.lucide:is(
   .lucide-edit-2, .lucide-edit-3, .lucide-square-pen, .lucide-pen
 ) {
   color: #a21caf !important;
 }
 
-html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([data-mobile-chrome-btn="true"]), [type="submit"]:not([data-mobile-chrome-btn="true"]), [type="reset"]:not([data-mobile-chrome-btn="true"])) svg.lucide.lucide.lucide.lucide:is(
+html body :is(button:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="button"]:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn]), [type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn])) svg.lucide.lucide.lucide.lucide:is(
   .lucide-download, .lucide-file-down, .lucide-refresh-cw, .lucide-rotate-ccw, .lucide-copy
 ) {
   color: #0f766e !important;
 }
 
-html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([data-mobile-chrome-btn="true"]), [type="submit"]:not([data-mobile-chrome-btn="true"]), [type="reset"]:not([data-mobile-chrome-btn="true"])) svg.lucide.lucide.lucide.lucide:is(
+html body :is(button:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="button"]:not([data-mobile-chrome-btn="true"]):not([data-sidebar-nav-btn="true"]):not([data-sidebar-mini-btn="true"]):not([data-sidebar-chrome-btn="true"]):not([data-landing-btn]), [type="submit"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn]), [type="reset"]:not([data-mobile-chrome-btn="true"]):not([data-landing-btn])) svg.lucide.lucide.lucide.lucide:is(
   .lucide-printer, .lucide-external-link, .lucide-chevron-left, .lucide-chevron-right,
   .lucide-chevron-up, .lucide-chevron-down
 ) {
@@ -834,11 +1001,17 @@ html body :is(button:not([data-mobile-chrome-btn="true"]), [type="button"]:not([
 }
 
 /* Native-style Mobile Top Bar & Bottom Nav Chrome Buttons */
-html body button[data-mobile-chrome-btn="true"] {
+html body button[data-mobile-chrome-btn="true"]:not([data-popover-surface="true"]) {
   background-color: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
+  text-transform: none !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html body button[data-mobile-chrome-btn="true"][data-popover-surface="true"] {
   text-transform: none !important;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -853,6 +1026,605 @@ html body button[data-mobile-chrome-btn="true"] svg.lucide {
   padding: 0 !important;
   margin: 0 !important;
   order: 0 !important;
+}
+
+/* ============================================================================
+   DEEP SLATE-NAVY (#1f3348) SIDEBAR NAVIGATION THEME
+   Exact #1f3348 dark slate-navy surface with soft cool-slate headings,
+   crisp high-contrast nav rows with outline icons, elevated deep-teal active
+   pill capsule, and translucent tinted count badges for Database Ledgers.
+   ============================================================================ */
+.zsb-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 174, 200, 0.32) transparent;
+}
+
+.zsb-sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.zsb-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.zsb-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 174, 200, 0.28);
+  border-radius: 9999px;
+}
+
+.zsb-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 174, 200, 0.45);
+}
+
+/* Brand lockup button inside slate-navy sidebar */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-brand-btn="true"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-height: auto !important;
+  text-transform: none !important;
+  border-radius: 0.75rem !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-brand-btn="true"] * {
+  text-transform: none !important;
+}
+
+/* Primary Sidebar Navigation Row (Inactive State) */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+  color: #dce6f1 !important;
+  min-height: 2.45rem !important;
+  padding: 0.45rem 0.9rem !important;
+  font-size: 0.84375rem !important;
+  font-weight: 500 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0.005em !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+  gap: 0.75rem !important;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 140ms ease !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] *:not(svg):not(svg *):not([data-sidebar-badge]) {
+  color: inherit !important;
+  text-transform: none !important;
+  font-size: inherit !important;
+  font-weight: inherit !important;
+  line-height: inherit !important;
+  letter-spacing: inherit !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Inactive Hover State */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"]:hover:not([aria-current="page"]):not(:disabled) {
+  background-color: #2a425b !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+/* Inactive Pressed / Clicked State (prevent global orange flash) */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"]:is([data-zsb-clicked="true"], :active):not([aria-current="page"]):not(:disabled) {
+  background-color: #324d6a !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+/* Logout hover accents cleanly on dark slate-navy without orange flash */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-logout="true"]:hover:not(:disabled) {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  color: #fda4af !important;
+}
+
+/* Active Sidebar Pill Capsule (Deep Emerald-Teal standing out cleanly on #1f3348) */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"][aria-current="page"],
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"][aria-current="page"]:hover,
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"][aria-current="page"]:active,
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"][aria-current="page"][data-zsb-clicked="true"] {
+  background-color: #0e7c71 !important;
+  background-image: linear-gradient(180deg, #138d80 0%, #0d7469 100%) !important;
+  border: 1px solid #1aa092 !important;
+  border-radius: 9999px !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow:
+    0 6px 16px -4px rgba(8, 17, 28, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"][aria-current="page"] *:not(svg):not(svg *):not([data-sidebar-badge]) {
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+/* Clean Outline Sidebar Icons (strip silver medallions & global jewel overrides) */
+html body aside[data-sidebar-theme="navy-slate"] :is(button[data-sidebar-nav-btn="true"], button[data-sidebar-mini-btn="true"], button[data-sidebar-chrome-btn="true"]) svg.lucide.lucide.lucide.lucide {
+  order: 0 !important;
+  width: 1.125rem !important;
+  height: 1.125rem !important;
+  min-width: 1.125rem !important;
+  min-height: 1.125rem !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: #95aec7 !important;
+  stroke-width: 1.85 !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"]:hover:not([aria-current="page"]) svg.lucide.lucide.lucide.lucide {
+  color: #e2eefb !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-logout="true"]:hover svg.lucide.lucide.lucide.lucide {
+  color: #fb7185 !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] :is(button[data-sidebar-nav-btn="true"], button[data-sidebar-mini-btn="true"])[aria-current="page"] svg.lucide.lucide.lucide.lucide {
+  color: #ffffff !important;
+  stroke-width: 2 !important;
+}
+
+/* Translucent Dark-Surface Count Badges inside Database Ledgers */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] span[data-sidebar-badge] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 1.85rem !important;
+  height: 1.425rem !important;
+  padding: 0 0.45rem !important;
+  border-radius: 0.45rem !important;
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  background-image: none !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] span[data-sidebar-badge="sky"] {
+  background-color: rgba(56, 189, 248, 0.16) !important;
+  color: #7dd3fc !important;
+  border: 1px solid rgba(56, 189, 248, 0.34) !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] span[data-sidebar-badge="mint"] {
+  background-color: rgba(45, 212, 191, 0.16) !important;
+  color: #5eead4 !important;
+  border: 1px solid rgba(45, 212, 191, 0.34) !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] span[data-sidebar-badge="lavender"] {
+  background-color: rgba(192, 132, 252, 0.18) !important;
+  color: #d8b4fe !important;
+  border: 1px solid rgba(192, 132, 252, 0.36) !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] span[data-sidebar-badge="amber"] {
+  background-color: rgba(251, 191, 36, 0.16) !important;
+  color: #fcd34d !important;
+  border: 1px solid rgba(251, 191, 36, 0.34) !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"] span[data-sidebar-badge="sage"] {
+  background-color: rgba(148, 163, 184, 0.18) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(148, 163, 184, 0.34) !important;
+}
+
+/* Active pill badge contrast inversion */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-nav-btn="true"][aria-current="page"] span[data-sidebar-badge] {
+  background-color: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.38) !important;
+}
+
+/* Collapsed Mini Icon Buttons & Collapse/Expand Chrome Buttons inside Slate-Navy Sidebar */
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-chrome-btn="true"],
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-mini-btn="true"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+  color: #b4c8dc !important;
+  padding: 0 !important;
+  min-height: 2rem !important;
+  min-width: 2rem !important;
+  width: 2.15rem !important;
+  height: 2.15rem !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-chrome-btn="true"] {
+  background-color: #2a415a !important;
+  border-color: #3a5573 !important;
+  width: 1.875rem !important;
+  height: 1.875rem !important;
+  min-width: 1.875rem !important;
+  min-height: 1.875rem !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-chrome-btn="true"]:hover:not(:disabled),
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-mini-btn="true"]:hover:not([aria-current="page"]):not(:disabled) {
+  background-color: #344f6c !important;
+  background-image: none !important;
+  border-color: #466688 !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-chrome-btn="true"]:hover:not(:disabled) svg.lucide.lucide.lucide.lucide,
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-mini-btn="true"]:hover:not([aria-current="page"]):not(:disabled) svg.lucide.lucide.lucide.lucide {
+  color: #ffffff !important;
+}
+
+html body aside[data-sidebar-theme="navy-slate"] button[data-sidebar-mini-btn="true"][aria-current="page"] {
+  background-color: #0e7c71 !important;
+  background-image: linear-gradient(180deg, #138d80 0%, #0d7469 100%) !important;
+  border-color: #1aa092 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 10px -2px rgba(8, 17, 28, 0.48) !important;
+}
+
+/* ============================================================================
+   COASTAL OCEAN-TEAL EXPORT LANDING PAGE & PORTAL CONTROLS
+   Harmonizes the landing showcase and sign-in portal with Deep Ocean Teal (#0f4c58),
+   Warm Amber (#d97706), and Ice-White surfaces without global medallion overrides.
+   ============================================================================ */
+html body main[data-landing-theme="coastal-teal"] {
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Bengali", "Noto Sans SC", sans-serif;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn] {
+  text-transform: none !important;
+  text-shadow: none !important;
+  letter-spacing: -0.005em !important;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 140ms ease !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn]:not([data-landing-btn="specialty"]) *:not(svg):not(svg *) {
+  color: inherit !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn] svg.lucide.lucide.lucide.lucide {
+  order: 0 !important;
+  width: 1rem !important;
+  height: 1rem !important;
+  min-width: 1rem !important;
+  min-height: 1rem !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: currentColor !important;
+  stroke-width: 2 !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] svg.lucide.lucide[data-landing-lock-icon="true"] {
+  color: #a7f3d0 !important;
+}
+
+/* Top Navigation Text Links */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="nav"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
+  border-radius: 0.5rem !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, 0.88) !important;
+  min-height: 2.25rem !important;
+  padding: 0.4rem 0.85rem !important;
+  font-size: 0.84375rem !important;
+  font-weight: 500 !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="nav"]:hover {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="nav"][aria-current="true"] {
+  background-color: rgba(255, 255, 255, 0.17) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+/* Warm Amber Hero & Top-Bar Primary CTA */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="amber"] {
+  background-color: #d97706 !important;
+  background-image: linear-gradient(180deg, #e2830a 0%, #cf6d04 100%) !important;
+  border: 1px solid #bd6203 !important;
+  border-radius: 0.55rem !important;
+  color: #ffffff !important;
+  min-height: 2.55rem !important;
+  padding: 0.55rem 1.25rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  box-shadow: 0 6px 16px -4px rgba(217, 119, 6, 0.36) !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="amber"]:hover:not(:disabled) {
+  background-color: #c76904 !important;
+  background-image: linear-gradient(180deg, #ea8d12 0%, #c76904 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px -4px rgba(217, 119, 6, 0.45) !important;
+}
+
+/* Ocean Sky Hero Secondary CTA */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="sky"] {
+  background-color: #0284c7 !important;
+  background-image: linear-gradient(180deg, #0693db 0%, #0277b5 100%) !important;
+  border: 1px solid #026aa1 !important;
+  border-radius: 0.55rem !important;
+  color: #ffffff !important;
+  min-height: 2.55rem !important;
+  padding: 0.55rem 1.25rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  box-shadow: 0 6px 16px -4px rgba(2, 132, 199, 0.34) !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="sky"]:hover:not(:disabled) {
+  background-color: #0369a1 !important;
+  background-image: linear-gradient(180deg, #0b9ce6 0%, #0369a1 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px -4px rgba(2, 132, 199, 0.42) !important;
+}
+
+/* Interactive Specialty Showcase Cards */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="specialty"] {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid #dce7ec !important;
+  border-radius: 0.875rem !important;
+  box-shadow: 0 4px 16px -6px rgba(15, 76, 88, 0.09) !important;
+  color: #0e2c38 !important;
+  padding: 0.875rem !important;
+  text-align: left !important;
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="specialty"]:hover {
+  border-color: #9dc5d1 !important;
+  box-shadow: 0 12px 26px -10px rgba(15, 76, 88, 0.16) !important;
+  transform: translateY(-2px) !important;
+}
+
+/* Segmented Mode Tabs (Staff Login / Supplier Statement) */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="tab"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid transparent !important;
+  border-radius: 0.625rem !important;
+  box-shadow: none !important;
+  color: #355660 !important;
+  min-height: 2.35rem !important;
+  padding: 0.45rem 0.75rem !important;
+  font-size: 0.78125rem !important;
+  font-weight: 600 !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="tab"]:hover:not([aria-selected="true"]) {
+  background-color: rgba(255, 255, 255, 0.65) !important;
+  color: #0f4c58 !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="tab"][aria-selected="true"] {
+  background-color: #0f4c58 !important;
+  background-image: linear-gradient(180deg, #135b69 0%, #0d434e 100%) !important;
+  border-color: #0c3d47 !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px -2px rgba(15, 76, 88, 0.34) !important;
+}
+
+/* Primary Sign-In / Submit CTA */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="primary"] {
+  background-color: #0f4c58 !important;
+  background-image: linear-gradient(180deg, #145e6c 0%, #0d444f 100%) !important;
+  border: 1px solid #0b3c46 !important;
+  border-radius: 0.75rem !important;
+  color: #ffffff !important;
+  min-height: 2.75rem !important;
+  padding: 0.6rem 1.15rem !important;
+  font-size: 0.84375rem !important;
+  font-weight: 700 !important;
+  box-shadow:
+    0 8px 20px -5px rgba(15, 76, 88, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="primary"]:hover:not(:disabled) {
+  background-color: #125c6a !important;
+  background-image: linear-gradient(180deg, #176b7b 0%, #0f4d59 100%) !important;
+  border-color: #0d434e !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 10px 24px -4px rgba(15, 76, 88, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="primary"] svg.lucide {
+  order: 2 !important;
+}
+
+/* Secondary Sign Up / Forget Password Button */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="secondary"] {
+  background-color: #f0f6f8 !important;
+  background-image: none !important;
+  border: 1px solid #cfe0e5 !important;
+  border-radius: 0.75rem !important;
+  box-shadow: none !important;
+  color: #13404a !important;
+  min-height: 2.45rem !important;
+  padding: 0.5rem 1rem !important;
+  font-size: 0.78125rem !important;
+  font-weight: 600 !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="secondary"]:hover:not(:disabled) {
+  background-color: #e3eff3 !important;
+  border-color: #b4cfd8 !important;
+  color: #0b3c46 !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="secondary"] svg.lucide.lucide.lucide.lucide {
+  color: #0f4c58 !important;
+}
+
+/* Inline Password Visibility Toggle */
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="eye"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0.5rem !important;
+  color: #537179 !important;
+  width: 2rem !important;
+  height: 2rem !important;
+  min-width: 2rem !important;
+  min-height: 2rem !important;
+  padding: 0 !important;
+}
+
+html body main[data-landing-theme="coastal-teal"] button[data-landing-btn="eye"]:hover {
+  background-color: #e6f0f3 !important;
+  color: #0f4c58 !important;
+}
+
+/* Unobtrusive screen-only Page Break customization buttons inside .zsb-print-paper */
+html body .zsb-print-paper button[data-print-break-control="true"] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  height: auto !important;
+  min-height: 22px !important;
+  padding: 2px 8px !important;
+  margin: 0 !important;
+  border-radius: 9999px !important;
+  border: 1px solid #cbd5e1 !important;
+  background-color: rgba(248, 250, 252, 0.94) !important;
+  background-image: none !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  color: #475569 !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+  cursor: pointer !important;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"]:hover:not(:disabled) {
+  background-color: #eef2ff !important;
+  background-image: none !important;
+  border-color: #818cf8 !important;
+  color: #3730a3 !important;
+  box-shadow: 0 1px 3px rgba(79, 70, 229, 0.14) !important;
+  transform: none !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="active"],
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="divider-on"] {
+  background-color: #eef2ff !important;
+  border-color: #a5b4fc !important;
+  color: #3730a3 !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="divider-on"]:hover:not(:disabled) {
+  background-color: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="divider-off"] {
+  background-color: #ffffff !important;
+  border: 1px dashed #cbd5e1 !important;
+  color: #64748b !important;
+  box-shadow: none !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="divider-off"]:hover:not(:disabled) {
+  background-color: #eef2ff !important;
+  border: 1px solid #818cf8 !important;
+  color: #3730a3 !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="ghost"] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 6px !important;
+  color: #475569 !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="done"] {
+  background-color: #3730a3 !important;
+  border-color: #3730a3 !important;
+  color: #ffffff !important;
+  padding: 2px 7px !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"][data-print-break-variant="done"]:hover:not(:disabled) {
+  background-color: #312e81 !important;
+  border-color: #312e81 !important;
+  color: #ffffff !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"] .zsb-pb-count {
+  padding: 0 4px !important;
+  border-radius: 9999px !important;
+  background-color: rgba(99, 102, 241, 0.12) !important;
+  color: inherit !important;
+  font-size: 9.5px !important;
+  line-height: 1.4 !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"] svg.lucide.lucide.lucide.lucide {
+  color: currentColor !important;
+  stroke: currentColor !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  order: 0 !important;
+  width: 11px !important;
+  height: 11px !important;
+  stroke-width: 2.2 !important;
+}
+
+html body .zsb-print-paper button[data-print-break-control="true"] *:not(svg):not(svg *) {
+  text-transform: none !important;
+  color: inherit !important;
 }
 
 /* Crisp Editorial Brand Wordmark for Screen Headers — Golden & Bold */
@@ -1195,6 +1967,90 @@ html body button[data-mobile-chrome-btn="true"] svg.lucide {
     print-color-adjust: exact !important;
   }
 
+  /* ==========================================================================
+     MULTI-DOCUMENT COLLECTION PAGE-BREAK LOGIC INSIDE .zsb-print-paper
+     When printing a collection of documents or logical sections at once,
+     each subsequent section starts cleanly on a fresh page without adding
+     a blank leading page or a trailing blank page.
+     ========================================================================== */
+  .zsb-print-paper[data-print-collection="true"],
+  .zsb-print-paper:has(.batch-payment-slip-page),
+  .zsb-print-paper:has(.zsb-print-paper) {
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
+  }
+
+  .zsb-print-paper [data-testid="batch-payment-slips-preview"],
+  .zsb-print-paper [data-print-collection="true"] {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .zsb-print-paper [data-testid="batch-payment-slips-preview"] > *,
+  .zsb-print-paper [data-print-collection="true"] > * {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+  }
+
+  /* First logical document/section stays on Page 1 (no blank leading page) */
+  .zsb-print-paper [data-print-collection-item="true"],
+  .zsb-print-paper .zsb-print-section,
+  .zsb-print-paper .batch-payment-slip-page,
+  .zsb-print-paper .zsb-print-paper {
+    page-break-before: auto !important;
+    break-before: auto !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+    page-break-inside: auto;
+    break-inside: auto;
+  }
+
+  /* Every subsequent logical document/section starts on a fresh page unless opted out */
+  .zsb-print-paper [data-print-collection-item="true"] ~ [data-print-collection-item="true"]:not([data-print-page-break="none"]),
+  .zsb-print-paper .zsb-print-section ~ .zsb-print-section:not([data-print-page-break="none"]),
+  .zsb-print-paper .batch-payment-slip-page ~ .batch-payment-slip-page:not([data-print-page-break="none"]),
+  .zsb-print-paper .zsb-print-paper ~ .zsb-print-paper:not([data-print-page-break="none"]),
+  .zsb-print-paper .zsb-page-break-before,
+  .zsb-print-paper [data-print-page-break="before"] {
+    page-break-before: always !important;
+    break-before: page !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+    margin-top: 0 !important;
+  }
+
+  /* User-disabled page break boundaries flow on the same page with clean breathing room */
+  .zsb-print-paper [data-print-page-break="none"],
+  .zsb-print-paper [data-print-collection-item="true"] ~ [data-print-collection-item="true"][data-print-page-break="none"],
+  .zsb-print-paper .zsb-print-section ~ .zsb-print-section[data-print-page-break="none"] {
+    page-break-before: auto !important;
+    break-before: auto !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+    margin-top: 12px !important;
+  }
+
+  /* Screen-only page-break controls never appear in physical print output */
+  .zsb-print-break-ui,
+  [data-print-break-control="true"],
+  html body .zsb-print-paper .zsb-print-break-ui,
+  html body .zsb-print-paper button[data-print-break-control="true"] {
+    display: none !important;
+  }
+
+  /* Nested printable cards inside a collection keep clean single-sheet geometry */
+  .zsb-print-paper .zsb-print-paper,
+  .zsb-print-paper .batch-payment-slip-page {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 20px 24px !important;
+    border: 1px solid #cbd5e1 !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+  }
+
   /* Preserve multi-column grids inside printable documents regardless of print viewport width */
   #printable-document :is(.grid-cols-2, .sm\:grid-cols-2),
   .zsb-print-paper :is(.grid-cols-2, .sm\:grid-cols-2) {
@@ -1381,9 +2237,9 @@ textarea,
     padding-right: 0.45rem;
   }
 
-  /* Keep buttons comfortable to tap without overflowing narrow screens */
-  .smart-mobile-active main button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([data-testid^="bangla-day-"]):not([data-testid^="bangla-festival-"]):not([role="switch"]):not(.zsb-help-icon-btn):not(.zsb-clear-icon-btn) {
-    min-height: 36px;
+  /* Keep standardized buttons comfortable to tap without overflowing narrow screens */
+  .smart-mobile-active main button:not([data-testid^="db-cell-trigger-"]):not([data-testid^="calendar-day-"]):not([data-testid^="bangla-day-"]):not([data-testid^="bangla-festival-"]):not([role="switch"]):not(.zsb-help-icon-btn):not(.zsb-clear-icon-btn):not([data-mobile-chrome-btn="true"]):not([data-print-break-control="true"]):not(:has(p)):not([data-testid^="clear-scope-"]):not(:has(> svg.lucide:only-child)):not(table button) {
+    min-height: var(--zsb-btn-height-mobile) !important;
   }
 }
 

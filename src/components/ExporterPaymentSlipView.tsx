@@ -20,6 +20,7 @@ import {
 import { useRowScrollViewport } from '../hooks/useRowScrollViewport.ts';
 import { useDebouncedStoreSave } from '../hooks/useDebouncedStoreSave.ts';
 import { MAX_VISIBLE_TABLE_ROWS } from '../utils/tableScroll.ts';
+import { serverStorage } from '../utils/serverStorage.ts';
 import { ExporterPaymentSlipRow, ExporterStatus } from '../types/index.ts';
 import {
   isExporterSlipRowDataEqual,
@@ -360,7 +361,7 @@ export const ExporterPaymentSlipView: React.FC = () => {
   // Custom / manual rows added directly inside the Payment Slip form (defaults to 3 rows)
   const [customRows, setCustomRows] = useState<ExporterPaymentSlipRow[]>(() => {
     try {
-      const saved = localStorage.getItem(CUSTOM_SLIP_ROWS_STORAGE_KEY);
+      const saved = serverStorage.getItem(CUSTOM_SLIP_ROWS_STORAGE_KEY);
       if (!saved) {
         return createInitialExporterSlipRows(DEFAULT_EXPORTER_SLIP_ROWS);
       }
@@ -379,7 +380,7 @@ export const ExporterPaymentSlipView: React.FC = () => {
   const serializedSlipRows = useMemo(() => JSON.stringify(customRows), [customRows]);
 
   useDebouncedStoreSave('Exporter Payment Slip', serializedSlipRows, () => {
-    localStorage.setItem(CUSTOM_SLIP_ROWS_STORAGE_KEY, serializedSlipRows);
+    serverStorage.setItem(CUSTOM_SLIP_ROWS_STORAGE_KEY, serializedSlipRows);
   });
 
   useEffect(() => {

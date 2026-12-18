@@ -5,6 +5,7 @@ import {
   calculatePurchaseRowTotal,
 } from './calculations.ts';
 import { sanitizeRowLockReason } from './rowLock.ts';
+import { serverStorage } from './serverStorage.ts';
 
 export const FORM_DRAFT_STORAGE_KEYS = {
   PURCHASE_FORM: 'zsb_purchase_form_draft_v1',
@@ -23,8 +24,8 @@ export interface StorageLike {
 
 function getDefaultStorage(storage?: StorageLike): StorageLike | null {
   if (storage) return storage;
-  if (typeof window !== 'undefined' && window.localStorage) {
-    return window.localStorage;
+  if (typeof window !== 'undefined') {
+    return serverStorage;
   }
   return null;
 }

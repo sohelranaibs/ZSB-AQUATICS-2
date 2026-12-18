@@ -4,6 +4,7 @@ import {
   PackingRecord,
   PurchaseRecord,
 } from '../types/index.ts';
+import { serverStorage } from './serverStorage.ts';
 
 export interface RmbFxRateLogEntry {
   id: string;
@@ -58,9 +59,8 @@ function round2(n: number): number {
 }
 
 export function loadRmbFxHistory(fallbackRate: number = 16.5): RmbFxRateLogEntry[] {
-  if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(RMB_FX_HISTORY_STORAGE_KEY);
+    const raw = serverStorage.getItem(RMB_FX_HISTORY_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
@@ -76,11 +76,10 @@ export function loadRmbFxHistory(fallbackRate: number = 16.5): RmbFxRateLogEntry
 }
 
 export function saveRmbFxHistory(entries: RmbFxRateLogEntry[]): void {
-  if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(RMB_FX_HISTORY_STORAGE_KEY, JSON.stringify(entries));
+    serverStorage.setItem(RMB_FX_HISTORY_STORAGE_KEY, JSON.stringify(entries));
   } catch {
-    // ignore storage quota errors
+    // ignore storage errors
   }
 }
 

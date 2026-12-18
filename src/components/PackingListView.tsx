@@ -688,6 +688,7 @@ export const PackingListView: React.FC = () => {
     setActiveTab,
     showToast,
     requestSuperAdminSingleDelete,
+    registerUndoableAction,
   } = useApp();
 
   const packingColOrder = useTableColumnOrder(
@@ -1172,6 +1173,7 @@ export const PackingListView: React.FC = () => {
             : undefined,
         },
         () => {
+          const previousRowSnapshot = targetRow ? { ...targetRow } : null;
           clearPendingReportWeights(id);
           setReportWeightResetToken((t) => t + 1);
           setRows((prev) =>
@@ -1179,11 +1181,36 @@ export const PackingListView: React.FC = () => {
               row.id === id ? createEmptyPackingRow(row.id) : row
             )
           );
-          showToast('Super Admin verified: Packing line item row deleted.');
+          if (previousRowSnapshot) {
+            registerUndoableAction({
+              label: previousRowSnapshot.item
+                ? `Delete Packing Row — ${previousRowSnapshot.item}`
+                : 'Delete Packing Line Item Row',
+              undo: () => {
+                clearPendingReportWeights(id);
+                setReportWeightResetToken((t) => t + 1);
+                setRows((prev) =>
+                  prev.map((row) =>
+                    row.id === id ? { ...previousRowSnapshot } : row
+                  )
+                );
+              },
+              redo: () => {
+                clearPendingReportWeights(id);
+                setReportWeightResetToken((t) => t + 1);
+                setRows((prev) =>
+                  prev.map((row) =>
+                    row.id === id ? createEmptyPackingRow(row.id) : row
+                  )
+                );
+              },
+            });
+          }
+          showToast('Packing line item row deleted. Click Undo to restore.');
         }
       );
     },
-    [clearPendingReportWeights, requestSuperAdminSingleDelete, showToast]
+    [clearPendingReportWeights, registerUndoableAction, requestSuperAdminSingleDelete, showToast]
   );
 
   // Add a new blank row at the bottom

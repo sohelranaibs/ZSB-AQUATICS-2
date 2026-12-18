@@ -5,6 +5,7 @@ import {
   initializeSafeClientHmr,
   runWhenDocumentReady,
 } from './utils/clientRuntimeGuard.ts';
+import { bootstrapServerClient } from './utils/serverStorage.ts';
 
 let appRoot: Root | null = null;
 let stopSafeHmr: (() => void) | null = null;
@@ -32,8 +33,14 @@ function mountApplication() {
 }
 
 runWhenDocumentReady(() => {
-  mountApplication();
+  let cancelled = false;
+  void bootstrapServerClient().finally(() => {
+    if (!cancelled) {
+      mountApplication();
+    }
+  });
   return () => {
+    cancelled = true;
     if (stopSafeHmr) {
       stopSafeHmr();
       stopSafeHmr = null;

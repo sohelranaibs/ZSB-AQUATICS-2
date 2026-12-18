@@ -1,5 +1,7 @@
+import { serverStorage } from './serverStorage.ts';
+
 /**
- * Pure date-wise Calendar Notepad logic & localStorage persistence.
+ * Pure date-wise Calendar Notepad logic & server-backed persistence.
  * Stores one rich text note per ISO date (`YYYY-MM-DD`) so users can jot down
  * reminders, supplier follow-ups, or daily thoughts directly on any calendar date.
  */
@@ -64,24 +66,22 @@ export function parseCalendarNotesJson(rawJson: string | null | undefined): Cale
 }
 
 /**
- * Loads saved date-wise notes from localStorage (returns empty map in non-browser contexts).
+ * Loads saved date-wise notes from serverStorage.
  */
 export function loadCalendarNotesFromStorage(): CalendarNotesMap {
-  if (typeof window === 'undefined' || !window.localStorage) return {};
   try {
-    return parseCalendarNotesJson(window.localStorage.getItem(CALENDAR_NOTES_STORAGE_KEY));
+    return parseCalendarNotesJson(serverStorage.getItem(CALENDAR_NOTES_STORAGE_KEY));
   } catch {
     return {};
   }
 }
 
 /**
- * Persists CalendarNotesMap to localStorage safely.
+ * Persists CalendarNotesMap to serverStorage safely.
  */
 export function persistCalendarNotesToStorage(notesMap: CalendarNotesMap): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return false;
   try {
-    window.localStorage.setItem(CALENDAR_NOTES_STORAGE_KEY, JSON.stringify(notesMap));
+    serverStorage.setItem(CALENDAR_NOTES_STORAGE_KEY, JSON.stringify(notesMap));
     return true;
   } catch {
     return false;

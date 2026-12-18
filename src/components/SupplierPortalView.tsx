@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
-import { PurchaseRecord, PaymentRecord } from '../types/index.ts';
+import { CompanyProfile, PurchaseRecord, PaymentRecord, SupplierCreditRecord } from '../types/index.ts';
 import {
   SupplierPortalSession,
   getSupplierPortalStatement,
@@ -38,8 +38,16 @@ import {
   Loader2,
 } from 'lucide-react';
 
+export interface SupplierPortalScopedData {
+  purchases: PurchaseRecord[];
+  payments: PaymentRecord[];
+  supplierCredits: SupplierCreditRecord[];
+  companyProfile?: Partial<CompanyProfile>;
+}
+
 interface SupplierPortalViewProps {
   session: SupplierPortalSession;
+  scopedData?: SupplierPortalScopedData;
   onSignOut: () => void;
 }
 
@@ -47,9 +55,26 @@ type PortalTab = 'statement' | 'invoices' | 'receipts';
 
 export const SupplierPortalView: React.FC<SupplierPortalViewProps> = ({
   session,
+  scopedData,
   onSignOut,
 }) => {
-  const { purchases, payments, supplierCredits, companyProfile } = useApp();
+  const {
+    purchases: contextPurchases,
+    payments: contextPayments,
+    supplierCredits: contextSupplierCredits,
+    companyProfile: contextCompanyProfile,
+  } = useApp();
+
+  const purchases = scopedData?.purchases ?? contextPurchases;
+  const payments = scopedData?.payments ?? contextPayments;
+  const supplierCredits = scopedData?.supplierCredits ?? contextSupplierCredits;
+  const companyProfile = useMemo<CompanyProfile>(
+    () =>
+      scopedData?.companyProfile
+        ? { ...contextCompanyProfile, ...scopedData.companyProfile }
+        : contextCompanyProfile,
+    [contextCompanyProfile, scopedData?.companyProfile]
+  );
 
   const [activeTab, setActiveTab] = useState<PortalTab>('statement');
   const [searchQuery, setSearchQuery] = useState<string>('');

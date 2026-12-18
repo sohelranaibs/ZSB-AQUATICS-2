@@ -1,12 +1,12 @@
-import {
+import type {
   PurchaseRecord,
   PaymentRecord,
   SupplierCreditRecord,
 } from '../types/index.ts';
 import {
-  SupplierRecordHistoryRow,
-  SupplierHistoryTotals,
-  SupplierRecordType,
+  type SupplierRecordHistoryRow,
+  type SupplierHistoryTotals,
+  type SupplierRecordType,
   buildSupplierRecordHistory,
   calculateSupplierHistoryTotals,
 } from './supplierHistory.ts';
